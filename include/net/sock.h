@@ -989,6 +989,7 @@ struct timewait_sock_ops;
 struct inet_hashinfo;
 struct raw_hashinfo;
 struct module;
+struct sk_psock;
 
 /*
  * caches using SLAB_DESTROY_BY_RCU should let .next pointer from nulls nodes
@@ -1063,6 +1064,7 @@ struct proto {
 	int			(*get_port)(struct sock *sk, unsigned short snum);
 #ifdef CONFIG_BPF_SYSCALL
 	int			(*psock_update_sk_prot)(struct sock *sk,
+						 struct sk_psock *psock,
 						 bool restore);
 #endif
 	/* Keeping track of sockets in use */
