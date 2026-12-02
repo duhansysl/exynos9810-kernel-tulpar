@@ -45,6 +45,84 @@ struct ti_smartpa_data ti_smartpa_rd_data_tmp;
 struct ti_smartpa_data *ti_smartpa_wr_data;
 struct ti_smartpa_data ti_smartpa_wr_data_tmp;
 #endif /* SMART_AMP */
+#ifdef CONFIG_SND_SOC_MAXIM_DSM
+int dsm_param_size;
+
+int maxim_dsm_read(int offset, int size, void *dsm_data)
+{
+	ABOX_IPC_MSG msg;
+	int ret = 0;
+	struct IPC_ERAP_MSG *erap_msg = &msg.msg.erap;
+
+	read_maxdsm = (struct maxim_dsm *)dsm_data;
+
+	msg.ipcid = IPC_ERAP;
+	erap_msg->msgtype = REALTIME_EXTRA;
+	erap_msg->param.raw.params[0] = 0;
+	erap_msg->param.raw.params[1] = offset;
+	erap_msg->param.raw.params[2] = size;
+
+	dbg_abox_adaptation("");
+	abox_ipc_irq_read_avail = false;
+	if (offset >= 185)
+		dsm_offset = offset % 185;
+	else
+		dsm_offset = offset;
+	dsm_param_size = size;
+
+	ret = abox_request_ipc(&data->pdev_abox->dev, IPC_ERAP,
+					 &msg, sizeof(msg), 0, 0);
+	if (ret) {
+		pr_err("%s: abox_request_ipc is failed: %d\n", __func__, ret);
+		return ret;
+	}
+
+	ret = wait_event_interruptible_timeout(wq_read,
+		abox_ipc_irq_read_avail != false, msecs_to_jiffies(TIMEOUT_MS));
+	if (!ret)
+		pr_err("%s: wait_event timeout\n", __func__);
+
+	return ret;
+}
+EXPORT_SYMBOL_GPL(maxim_dsm_read);
+
+int maxim_dsm_write(uint32_t *dsm_data, int offset, int size)
+{
+	ABOX_IPC_MSG msg;
+	int ret = 0;
+	struct IPC_ERAP_MSG *erap_msg = &msg.msg.erap;
+
+	msg.ipcid = IPC_ERAP;
+	erap_msg->msgtype = REALTIME_EXTRA;
+	erap_msg->param.raw.params[0] = 1;
+	erap_msg->param.raw.params[1] = offset;
+	erap_msg->param.raw.params[2] = size;
+
+	memcpy(&erap_msg->param.raw.params[3],
+		dsm_data,
+		min((sizeof(uint32_t) * size)
+		, sizeof(erap_msg->param.raw)));
+
+	dbg_abox_adaptation("");
+	abox_ipc_irq_write_avail = false;
+	dsm_offset = READ_WRITE_ALL_PARAM;
+
+	ret = abox_request_ipc(&data->pdev_abox->dev, IPC_ERAP,
+					 &msg, sizeof(msg), 0, 0);
+	if (ret) {
+		pr_err("%s: abox_request_ipc is failed: %d\n", __func__, ret);
+		return ret;
+	}
+
+	ret = wait_event_interruptible_timeout(wq_write,
+		abox_ipc_irq_write_avail != false, msecs_to_jiffies(TIMEOUT_MS));
+	if (!ret)
+		pr_err("%s: wait_event timeout\n", __func__);
+
+	return ret;
+}
+EXPORT_SYMBOL_GPL(maxim_dsm_write);
+#endif /* CONFIG_SND_SOC_MAXIM_DSM */
 
 #ifdef SMART_AMP
 int ti_smartpa_read(void *prm_data, int offset, int size)
@@ -197,6 +275,57 @@ static irqreturn_t abox_adaptation_irq_handler(int irq,
 				}
 			}
 #endif /* SMART_AMP */
+#ifdef CONFIG_SND_SOC_MAXIM_DSM
+			if ((dsm_offset != READ_WRITE_ALL_PARAM) &&
+				(dsm_offset != PARAM_DSM_5_0_ABOX_GET_LOGGING) &&
+				(dsm_offset != PARAM_DSM_5_0_ABOX_GET_LOGGING_R)) {
+
+				if ((dsm_offset + dsm_param_size) > read_maxdsm->param_size)
+					dsm_param_size = read_maxdsm->param_size - dsm_offset;
+
+				memcpy(&read_maxdsm->param[dsm_offset],
+					&erap_msg->param.raw.params[0],
+					sizeof(uint32_t) * dsm_param_size);
+
+				abox_ipc_irq_read_avail = true;
+
+				dbg_abox_adaptation("read_avail after parital read[%d]",
+					abox_ipc_irq_read_avail);
+
+				if (abox_ipc_irq_read_avail && waitqueue_active(&wq_read))
+					wake_up_interruptible(&wq_read);
+
+			} else if ((erap_msg->param.raw.params[0] > 0)
+				&& (erap_msg->param.raw.params[0]
+					<= sizeof(erap_msg->param.raw.params))) {
+
+				if (erap_msg->param.raw.params[0] > read_maxdsm->param_size)
+					erap_msg->param.raw.params[0] = read_maxdsm->param_size;
+
+				memcpy(&read_maxdsm->param[0],
+					&erap_msg->param.raw.params[0],
+					sizeof(uint32_t) * erap_msg->param.raw.params[0]);
+
+				abox_ipc_irq_read_avail = true;
+
+				dbg_abox_adaptation("read_avail after full read[%d]",
+					abox_ipc_irq_read_avail);
+
+				if (abox_ipc_irq_read_avail && waitqueue_active(&wq_read))
+					wake_up_interruptible(&wq_read);
+
+			} else if (erap_msg->param.raw.params[0]
+				== PARAM_DSM_5_0_ABOX_WRITE_CB) {
+
+				abox_ipc_irq_write_avail = true;
+
+				dbg_abox_adaptation("write_avail[%d]",
+					abox_ipc_irq_write_avail);
+
+				if (abox_ipc_irq_write_avail && waitqueue_active(&wq_write))
+					wake_up_interruptible(&wq_write);
+			}
+#endif /* CONFIG_SND_SOC_MAXIM_DSM */
 		break;
 		default:
 			pr_err("%s: unknown message type\n", __func__);
