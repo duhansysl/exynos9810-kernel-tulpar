@@ -209,8 +209,16 @@ obj-$(CONFIG_TRUSTONIC_TEE)     += gud/
 obj-$(CONFIG_TEE)		+= tee/
 obj-$(CONFIG_SEC_EXT)           += samsung/
 
-# vibrator
+# vibrator / motor
+ifeq ($(CONFIG_MACH_EXYNOS9810_R7),y)
 obj-y				+= vibrator/
+else
+obj-y				+= motor/
+endif
+
+# optics
+obj-$(CONFIG_SENSORS_HRMSENSOR)	+= optics/
+obj-$(CONFIG_SENSORS_MAX86915)	+= optics/
 
 # FIVE TEE driver
 obj-$(CONFIG_FIVE_TEE_DRIVER)	+= security/samsung/five_tee_driver/
