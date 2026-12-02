@@ -540,11 +540,13 @@ void decon_reg_config_data_path_size(u32 id,
 	if (dsim_if0 && dsim_if1)
 		dual_dsi = 1;
 
+#if defined(CONFIG_MACH_EXYNOS9810_R7)
 	/* 1. SPLITTER */
 	if (dual_dsi && !dual_dsc)
 		decon_reg_set_splitter(id, width, height, width, overlap_w);
 	else
 		decon_reg_set_splitter(id, width, height, width, 0);
+#endif
 
 	/* 2. OUTFIFO */
 	if (param->lcd_info->dsc_enabled) {
@@ -1852,7 +1854,11 @@ int decon_reg_init(u32 id, u32 dsi_idx, struct decon_param *p)
 	if (id == 0)
 		decon_reg_set_sram_share(id, of_size);
 	else if (id == 2)
+#if defined(CONFIG_MACH_EXYNOS9810_R7)
 		decon_reg_set_sram_share(id, DECON_FIFO_DUAL);
+#else
+		decon_reg_set_sram_share(id, DECON_FIFO_12K);
+#endif
 
 	decon_reg_set_operation_mode(id, psr->psr_mode);
 

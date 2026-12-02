@@ -17,7 +17,11 @@
 #define DSIM_LP_RX_TIMEOUT		0xffff
 #define DSIM_MULTI_PACKET_CNT		0xffff
 #define DSIM_PLL_STABLE_TIME		0x682A
+#if defined(CONFIG_MACH_EXYNOS9810_R7)
 #define DSIM_FIFOCTRL_THRESHOLD		10 /* 1 ~ 32 */
+#else
+#define DSIM_FIFOCTRL_THRESHOLD		0x1 /* 1 ~ 32 */
+#endif
 
 /* If below values depend on panel. These values wil be move to panel file.
  * And these values are valid in case of video mode only.
@@ -2221,7 +2225,9 @@ void dsim_reg_stop(u32 id, u32 lanes)
 	dsim_reg_set_link_clock(id, 0);
 	dsim_reg_set_lanes(id, lanes, 0);
 	dsim_reg_set_esc_clk_on_lane(id, 0, lanes);
-//	dsim_reg_enable_word_clock(id, 0);
+#if !defined(CONFIG_MACH_EXYNOS9810_R7)
+	dsim_reg_enable_word_clock(id, 0);
+#endif
 	dsim_reg_set_clocks(id, NULL, NULL, 0);
 	dsim_reg_sw_reset(id);
 }

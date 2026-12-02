@@ -818,7 +818,18 @@ static int dsim_set_panel_power(struct dsim_device *dsim, bool on)
 
 	dsim_dbg("%s(%d) +\n", __func__, on);
 
-#if defined(CONFIG_EXYNOS_MASS_PANEL)
+#if defined(CONFIG_EXYNOS_COMMON_PANEL)
+	if (on)
+		ret = call_panel_ops(dsim, poweron, dsim);
+	else
+		ret = call_panel_ops(dsim, poweroff, dsim);
+	if (ret < 0) {
+		dsim_err("%s failed to set power\n", __func__);
+		return ret;
+	}
+	dsim_dbg("%s(%d) -\n", __func__, on);
+	return 0;
+#elif defined(CONFIG_EXYNOS_MASS_PANEL)
 	if (on)
 		call_panel_ops(dsim, poweron, dsim);
 	else
@@ -2027,7 +2038,11 @@ static void dsim_shutdown(struct platform_device *pdev)
 	dsim_info("%s + dsim%d state:%d\n", __func__, dsim->id, dsim->state);
 	DPU_EVENT_LOG(DPU_EVT_DSIM_SHUTDOWN, &dsim->sd, ktime_set(0, 0));
 
+#if defined(CONFIG_EXYNOS_COMMON_PANEL)
+	dsim_disable(dsim);
+#else
 	/* dsim_disable(dsim); */
+#endif
 
 	dsim_info("%s -\n", __func__);
 }
