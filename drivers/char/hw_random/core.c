@@ -396,8 +396,6 @@ static int hwrng_fillfn(void *unused)
 {
 	long rc;
 
-	set_freezable();
-
 	while (!kthread_should_stop()) {
 		struct hwrng *rng;
 
