@@ -190,6 +190,15 @@ static char *ess_freq_name[] = {
 static struct exynos_ss_log_idx ess_idx;
 static struct exynos_ss_lastinfo ess_lastinfo;
 
+#if defined(CONFIG_SEC_DEBUG_AUTO_SUMMARY) || defined(CONFIG_SEC_DEBUG_AUTO_COMMENT)
+static void (*func_hook_auto_comm_lastfreq)(int type, int old_freq, int new_freq, u64 time, int en);
+
+void register_set_auto_comm_lastfreq(void (*func)(int type, int old_freq, int new_freq, u64 time, int en))
+{
+	func_hook_auto_comm_lastfreq = func;
+}
+#endif
+
 void __init exynos_ss_log_idx_init(void)
 {
 	int i;
@@ -1138,6 +1147,10 @@ void exynos_ss_freq(int type, unsigned long old_freq, unsigned long target_freq,
 		ess_log->freq[i].old_freq = old_freq;
 		ess_log->freq[i].target_freq = target_freq;
 		ess_log->freq[i].en = en;
+#if defined(CONFIG_SEC_DEBUG_AUTO_SUMMARY) || defined(CONFIG_SEC_DEBUG_AUTO_COMMENT)
+		if (func_hook_auto_comm_lastfreq)
+			func_hook_auto_comm_lastfreq(type, old_freq, target_freq, ess_log->freq[i].time, en);
+#endif
 	}
 }
 #endif

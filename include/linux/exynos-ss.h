@@ -169,18 +169,6 @@ void exynos_ss_check_crash_key(unsigned int code, int value);
 #define exynos_ss_check_crash_key(a,b)	do { } while(0)
 #endif
 
-#ifdef CONFIG_S3C2410_WATCHDOG
-extern int s3c2410wdt_set_emergency_stop(int index);
-extern int s3c2410wdt_set_emergency_reset(unsigned int timeout, int index);
-extern int s3c2410wdt_keepalive_emergency(bool reset, int index);
-extern void s3c2410wdt_reset_confirm(unsigned long mtime, int index);
-#else
-#define s3c2410wdt_set_emergency_stop(a) 	(-1)
-#define s3c2410wdt_set_emergency_reset(a, b)	do { } while(0)
-#define s3c2410wdt_keepalive_emergency(a, b)	do { } while(0)
-#define s3c2410wdt_reset_confirm(a, b)		do { } while(0)
-#endif
-
 #ifdef CONFIG_SEC_DEBUG
 extern void exynos_ss_get_hardlockup_info(unsigned int cpu, void *info);
 extern void exynos_ss_get_softlockup_info(unsigned int cpu, void *info);
@@ -196,7 +184,7 @@ extern void exynos_ss_get_softlockup_info(unsigned int cpu, void *info);
 #define exynos_ss_clockevent(a,b,c)	do { } while(0)
 #define exynos_ss_cpuidle(a,b,c,d)	do { } while(0)
 #define exynos_ss_suspend(a,b,c)	do { } while(0)
-#define exynos_ss_regulator(a,b,c,d,e)	do { } while(0)
+#define exynos_ss_regulator(...)	do { } while(0)
 #define exynos_ss_thermal(a,b,c,d)	do { } while(0)
 #define exynos_ss_irq(a,b,c,d)		do { } while(0)
 #define exynos_ss_irq_exit(a,b)		do { } while(0)
@@ -219,6 +207,7 @@ extern void exynos_ss_get_softlockup_info(unsigned int cpu, void *info);
 #define exynos_ss_get_enable(a)		do { } while(0)
 #define exynos_ss_save_reg(a)		do { } while(0)
 #define exynos_ss_save_system(a)	do { } while(0)
+#define exynos_ss_save_log(a,b)		do { } while(0)
 #define exynos_ss_dump_panic(a,b)	do { } while(0)
 #define exynos_ss_dump_sfr()		do { } while(0)
 #define exynos_ss_prepare_panic()	do { } while(0)
@@ -226,21 +215,21 @@ extern void exynos_ss_get_softlockup_info(unsigned int cpu, void *info);
 #define exynos_ss_post_reboot(a)	do { } while(0)
 #define exynos_ss_set_hardlockup(a)	do { } while(0)
 #define exynos_ss_get_hardlockup()	do { } while(0)
-#define exynos_ss_get_item_size(a)	do { } while(0)
-#define exynos_ss_get_item_paddr(a)	do { } while(0)
+#define exynos_ss_get_item_size(a)	(0U)
+#define exynos_ss_get_item_paddr(a)	(0UL)
 #define exynos_ss_check_crash_key(a,b)	do { } while(0)
 #define exynos_ss_dm(a,b,c,d,e)		do { } while(0)
-#define exynos_ss_panic_handler_safe()	do { } while(0)
-#define exynos_ss_get_last_pc(a)	do { } while(0)
-#define exynos_ss_get_last_pc_paddr()	do { } while(0)
+#define exynos_ss_panic_handler_safe(...)	do { } while(0)
+#define exynos_ss_get_last_pc(a)	(0UL)
+#define exynos_ss_get_last_pc_paddr()	(0UL)
 #define exynos_ss_hook_hardlockup_entry(a) do { } while(0)
 #define exynos_ss_hook_hardlockup_exit() do { } while(0)
 
-static int exynos_ss_get_debug_level(void)
+static inline int exynos_ss_get_debug_level(void)
 {
 	return 1;
 }
-static int exynos_ss_get_debug_level_reg(void)
+static inline int exynos_ss_get_debug_level_reg(void)
 {
 	return 1;
 }
@@ -305,4 +294,17 @@ enum esslog_freq_flag {
 #define ESS_DEBUG_LEVEL_PREFIX  (0xDB9 << 16)
 #define ESS_DEBUG_LEVEL_LOW     (0)
 #define ESS_DEBUG_LEVEL_MID     (1)
+
+#ifdef CONFIG_S3C2410_WATCHDOG
+extern int s3c2410wdt_set_emergency_stop(int index);
+extern int s3c2410wdt_set_emergency_reset(unsigned int timeout, int index);
+extern int s3c2410wdt_keepalive_emergency(bool reset, int index);
+extern void s3c2410wdt_reset_confirm(unsigned long mtime, int index);
+#else
+#define s3c2410wdt_set_emergency_stop(a) 	(-1)
+#define s3c2410wdt_set_emergency_reset(a, b)	do { } while(0)
+#define s3c2410wdt_keepalive_emergency(a, b)	do { } while(0)
+#define s3c2410wdt_reset_confirm(a, b)		do { } while(0)
+#endif
+
 #endif

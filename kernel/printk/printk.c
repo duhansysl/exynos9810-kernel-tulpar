@@ -348,7 +348,7 @@ struct printk_log {
 	u8 cpu;			/* cpu id */
 	u8 in_interrupt;	/* interrupt context */
 #endif
-#ifdef CONFIG_SEC_DEBUG_AUTO_COMMENT
+#if defined(CONFIG_SEC_DEBUG_AUTO_COMMENT) || defined(CONFIG_SEC_DEBUG_AUTO_SUMMARY)
 	u8 for_auto_comment;
 	u8 type_auto_comment;
 #endif
@@ -563,7 +563,7 @@ static size_t print_process(const struct printk_log *msg, char *buf)
 #endif
 module_param_named(process, printk_process, bool, S_IRUGO | S_IWUSR);
 
-#ifdef CONFIG_SEC_DEBUG_AUTO_COMMENT
+#if defined(CONFIG_SEC_DEBUG_AUTO_COMMENT) || defined(CONFIG_SEC_DEBUG_AUTO_SUMMARY)
 static void (*func_hook_auto_comm)(int type, const char *buf, size_t size);
 void register_set_auto_comm_buf(void (*func)(int type, const char *buf, size_t size))
 {
@@ -717,7 +717,7 @@ static int log_store(int facility, int level,
 	msg->dict_len = dict_len;
 	msg->facility = facility;
 
-#ifdef CONFIG_SEC_DEBUG_AUTO_COMMENT
+#if defined(CONFIG_SEC_DEBUG_AUTO_COMMENT) || defined(CONFIG_SEC_DEBUG_AUTO_SUMMARY)
 	msg->for_auto_comment = (level / 10 == 9) ? 1 : 0;
 	msg->type_auto_comment = (level / 10 == 9) ? level - LOGLEVEL_PR_AUTO_BASE : 0;
 	level = (msg->for_auto_comment) ? 0 : level;
@@ -747,7 +747,7 @@ static int log_store(int facility, int level,
 				true, hook_text, LOG_LINE_MAX + PREFIX_MAX);
 		func_hook_logbuf(hook_text, hook_size);
 
-#ifdef CONFIG_SEC_DEBUG_AUTO_COMMENT
+#if defined(CONFIG_SEC_DEBUG_AUTO_COMMENT) || defined(CONFIG_SEC_DEBUG_AUTO_SUMMARY)
 		if (msg->for_auto_comment && func_hook_auto_comm)
 			func_hook_auto_comm(msg->type_auto_comment, hook_text, hook_size);
 #endif
@@ -2090,7 +2090,7 @@ asmlinkage int vprintk_emit(int facility, int level,
 				if (level == LOGLEVEL_DEFAULT)
 					level = kern_level - '0';
 				/* fallthrough */
-#ifdef CONFIG_SEC_DEBUG_AUTO_COMMENT
+#if defined(CONFIG_SEC_DEBUG_AUTO_COMMENT) || defined(CONFIG_SEC_DEBUG_AUTO_SUMMARY)
 			case 'B' ... 'J':
 				if (level == LOGLEVEL_DEFAULT)
 					level = LOGLEVEL_PR_AUTO_BASE + (kern_level - 'A'); /* 91 ~ 99 */
