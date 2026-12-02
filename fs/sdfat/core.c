@@ -572,8 +572,13 @@ static s32 load_upcase_table(struct super_block *sb)
 			tbl_clu  = le32_to_cpu(ep->start_clu);
 			tbl_size = le64_to_cpu(ep->size);
 
+			if (!tbl_size || tbl_size > (0x10000 * sizeof(u16)))
+				goto load_default;
+
 			sector = CLUS_TO_SECT(fsi, tbl_clu);
 			num_sectors = ((tbl_size - 1) >> blksize_bits) + 1;
+			if (sector + num_sectors > fsi->num_sectors)
+				goto load_default;
 			ret = __load_upcase_table(sb, sector, num_sectors,
 						le32_to_cpu(ep->checksum));
 
