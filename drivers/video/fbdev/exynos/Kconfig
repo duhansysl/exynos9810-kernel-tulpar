@@ -1,5 +1,8 @@
 if SOC_EXYNOS9810
 
 source "drivers/video/fbdev/exynos/dpu_9810/Kconfig"
+if !MACH_EXYNOS9810_R7
+source "drivers/video/fbdev/exynos/panel/Kconfig"
+endif
 
 endif # SOC_EXYNOS9810

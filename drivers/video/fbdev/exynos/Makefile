@@ -1,1 +1,4 @@
+ifneq ($(CONFIG_EXYNOS_MASS_PANEL),y)
+obj-$(CONFIG_EXYNOS_DECON_9810)	+= panel/
+endif
 obj-$(CONFIG_EXYNOS_DECON_9810)	+= dpu_9810/
