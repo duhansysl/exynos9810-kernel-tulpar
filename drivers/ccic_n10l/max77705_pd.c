@@ -43,7 +43,7 @@
 #elif defined(CONFIG_TYPEC)
 #include <linux/usb/typec.h>
 #endif
-#include "../battery_v2/include/sec_charging_common.h"
+#include "../battery_v2_n10l/include/sec_charging_common.h"
 
 extern struct pdic_notifier_struct pd_noti;
 extern void (*fp_select_pdo)(int num);

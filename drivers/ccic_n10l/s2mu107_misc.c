@@ -29,7 +29,7 @@
 #include <linux/poll.h>
 #include <linux/ccic/s2mu107_misc.h>
 #include <linux/ccic/usbpd.h>
-#include "../battery_v2/include/sec_charging_common.h"
+#include "../battery_v2_n10l/include/sec_charging_common.h"
 
 static struct ccic_misc_dev *c_dev;
 

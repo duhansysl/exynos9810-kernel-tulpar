@@ -18,7 +18,7 @@
 
 #include <linux/usb_notify.h>
 
-#include "../battery_v2/include/sec_charging_common.h"
+#include "../battery_v2_n10l/include/sec_charging_common.h"
 
 #if (defined CONFIG_CCIC_NOTIFIER || defined CONFIG_DUAL_ROLE_USB_INTF)
 #include <linux/ccic/usbpd_ext.h>

@@ -37,10 +37,10 @@
 #include <linux/sec_batt.h>
 #include <linux/battery/battery_notifier.h>
 #if defined(CONFIG_PM_S2MU106)
-#include "../battery_v2/include/s2mu106_pmeter.h"
+#include "../battery_v2_n10l/include/s2mu106_pmeter.h"
 #endif
 #if defined(CONFIG_BATTERY_SAMSUNG_V2)
-#include "../battery_v2/include/sec_charging_common.h"
+#include "../battery_v2_n10l/include/sec_charging_common.h"
 #elif defined(CONFIG_BATTERY_SAMSUNG)
 #include <linux/battery/sec_charging_common.h>
 #else

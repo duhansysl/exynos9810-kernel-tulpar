@@ -38,13 +38,13 @@
 #if defined(CONFIG_BATTERY_SAMSUNG_LEGO_STYLE)
 #include "../battery/charger/s2mu107_pmeter.h"
 #else
-#include "../battery_v2/include/s2mu107_pmeter.h"
+#include "../battery_v2_n10l/include/s2mu107_pmeter.h"
 #endif
 #else
 #if defined(CONFIG_BATTERY_SAMSUNG_LEGO_STYLE)
 #include "../battery/common/include/sec_charging_common.h"
 #else
-#include "../battery_v2/include/sec_charging_common.h"
+#include "../battery_v2_n10l/include/sec_charging_common.h"
 #endif
 #endif
 
