@@ -3182,7 +3182,9 @@ static void binder_transaction(struct binder_proc *proc,
 		if (target_proc
 			&& (target_proc->tsk->cred->euid.val > 10000)
 			&& (proc->pid != target_proc->pid)) {
-			binder_report(proc->tsk, target_proc->tsk, tr->flags & TF_ONE_WAY);
+			binder_report(target_proc->tsk, tr->code,
+				(tr->flags & TF_ONE_WAY) ? "async_binder" : "sync_binder",
+				tr->flags & TF_ONE_WAY);
 		}
 #endif
 		if (WARN_ON(proc == target_proc)) {
