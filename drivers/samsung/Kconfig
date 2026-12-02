@@ -85,6 +85,7 @@ config SEC_VTS_TEST
 
 config SEC_DUMP_SINK
 	bool "Enable to dump_sink"
+	depends on MACH_EXYNOS9810_R7
 	default y
 	help
 	  This option enables dump_sink.
@@ -119,7 +120,13 @@ menuconfig SEC_PM
 	  This option enables support for various drivers and features for
 	  Samsung Mobile Power Management.
 
+if MACH_EXYNOS9810_R7
+source "drivers/samsung/debug_n10l/Kconfig"
+endif
+
+if !MACH_EXYNOS9810_R7
 source "drivers/samsung/debug/Kconfig"
+endif
 source "drivers/samsung/misc/Kconfig"
 source "drivers/samsung/pm/Kconfig"
 
