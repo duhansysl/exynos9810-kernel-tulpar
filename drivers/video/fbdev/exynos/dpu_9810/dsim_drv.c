@@ -45,8 +45,8 @@
 #if defined(CONFIG_EXYNOS_MASS_PANEL)
 #include "decon_board.h"
 #include "panels/dsim_panel.h"
-#include "panels/dd.h"
 #endif
+#include "panels/dd.h"
 
 int dsim_log_level = 6;
 
@@ -885,6 +885,14 @@ static int dsim_set_panel_power(struct dsim_device *dsim, bool on)
 
 	return 0;
 }
+
+#if defined(CONFIG_EXYNOS_COMMON_PANEL)
+int dsim_function_reset(struct dsim_device *dsim)
+{
+	int ret = 0;
+	return ret;
+}
+#endif
 
 static void dsim_phy_status(struct dsim_device *dsim)
 {
