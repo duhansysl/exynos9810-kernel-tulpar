@@ -118,3 +118,16 @@ all.config
 
 # fetched Android config fragments
 kernel/configs/android-*.cfg
+
+# DS build artifacts
+DS/Out/*
+!DS/Out/.PLACEHOLDER
+DS/Product/*
+!DS/Product/.PLACEHOLDER
+arch/arm64/configs/tmp_defconfig
+arch/arm64/boot/dtb.img
+arch/arm64/boot/dtbo.img
+*.reverse.dts
+__pycache__/
+scripts/dtbtool_exynos/dtbtool
+security/samsung/defex_lsm/cert/pubkey_*.der
