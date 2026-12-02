@@ -231,7 +231,7 @@ obj-$(CONFIG_ICD)		+= security/samsung/icdrv/
 obj-$(CONFIG_SENSORS_SSP)	+= sensorhub/
 
 # GNSS
-obj-$(CONFIG_GPS_BCM4753)	+= gps/	
+obj-$(CONFIG_GPS_BCMxxxxx)	+= gps/
 
 #Sensor
 obj-$(CONFIG_SENSORS)		+= sensors/
