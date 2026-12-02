@@ -30,7 +30,11 @@
 #include <linux/regulator/consumer.h>
 #include <linux/vibrator/sec_vibrator.h>
 #if defined(CONFIG_BATTERY_SAMSUNG_V2)
+#ifdef CONFIG_MACH_EXYNOS9810_R7
+#include "../../battery_v2_n10l/include/sec_charging_common.h"
+#else
 #include "../../battery_v2/include/sec_charging_common.h"
+#endif
 #endif
 
 #define ISA1000_DIVIDER		128

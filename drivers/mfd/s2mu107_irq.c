@@ -31,7 +31,7 @@
 #if defined(CONFIG_BATTERY_SAMSUNG_LEGO_STYLE)
 #include "../battery/charger/s2mu107_switching_charger.h"
 #else
-#include "../battery_v2/include/charger/s2mu107_switching_charger.h"
+#include "../battery_v2_n10l/include/charger/s2mu107_switching_charger.h"
 #endif
 #endif
 #if defined(CONFIG_MUIC_S2MU107)
@@ -41,7 +41,7 @@
 #if defined(CONFIG_BATTERY_SAMSUNG_LEGO_STYLE)
 #include "../battery/charger/s2mu107_pmeter.h"
 #else
-#include "../battery_v2/include/s2mu107_pmeter.h"
+#include "../battery_v2_n10l/include/s2mu107_pmeter.h"
 #endif
 #endif
 #if defined(CONFIG_LEDS_S2MU107_FLASH)
@@ -51,7 +51,7 @@
 #if defined(CONFIG_BATTERY_SAMSUNG_LEGO_STYLE)
 #include "../battery/charger/s2mu107_direct_charger.h"
 #else
-#include "../battery_v2/include/charger/s2mu107_direct_charger.h"
+#include "../battery_v2_n10l/include/charger/s2mu107_direct_charger.h"
 #endif
 #endif
 static const u8 s2mu107_mask_reg[] = {

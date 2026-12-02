@@ -24,7 +24,12 @@ source "drivers/nvme/Kconfig"
 
 source "drivers/misc/Kconfig"
 
+if MACH_EXYNOS9810_R7
+source "drivers/muic_n10l/Kconfig"
+endif
+if !MACH_EXYNOS9810_R7
 source "drivers/muic/Kconfig"
+endif
 
 source "drivers/ide/Kconfig"
 
@@ -180,7 +185,12 @@ source "drivers/ipack/Kconfig"
 
 source "drivers/battery/Kconfig"
 
+if MACH_EXYNOS9810_R7
+source "drivers/battery_v2_n10l/Kconfig"
+endif
+if !MACH_EXYNOS9810_R7
 source "drivers/battery_v2/Kconfig"
+endif
 
 source "drivers/reset/Kconfig"
 
@@ -216,7 +226,12 @@ source "drivers/trace/Kconfig"
 
 source "drivers/vision/Kconfig"
 
+if MACH_EXYNOS9810_R7
+source "drivers/ccic_n10l/Kconfig"
+endif
+if !MACH_EXYNOS9810_R7
 source "drivers/ccic/Kconfig"
+endif
 
 source "drivers/redriver/Kconfig"
 

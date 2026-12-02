@@ -17,7 +17,7 @@
 #include <linux/input.h>
 #endif
 #include <linux/sec_ext.h>
-#include "../battery_v2/include/sec_battery.h"
+#include "../battery_v2_n10l/include/sec_battery.h"
 #include <linux/sec_batt.h>
 
 #include <asm/cacheflush.h>

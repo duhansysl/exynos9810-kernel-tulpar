@@ -32,7 +32,11 @@
 #if defined(CONFIG_BATTERY_SAMSUNG_LEGO_STYLE)
 #include "../../battery/common/include/sec_charging_common.h"
 #elif defined(CONFIG_BATTERY_SAMSUNG_V2)
+#ifdef CONFIG_MACH_EXYNOS9810_R7
+#include "../../battery_v2_n10l/include/sec_charging_common.h"
+#else
 #include "../../battery_v2/include/sec_charging_common.h"
+#endif
 #else
 #include <linux/battery/sec_charging_common.h>
 #endif

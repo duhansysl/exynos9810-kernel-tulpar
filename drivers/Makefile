@@ -65,7 +65,11 @@ obj-$(CONFIG_CONNECTOR)		+= connector/
 obj-$(CONFIG_FB_I810)           += video/fbdev/i810/
 obj-$(CONFIG_FB_INTEL)          += video/fbdev/intelfb/
 
+ifeq ($(CONFIG_MACH_EXYNOS9810_R7), y)
+obj-$(CONFIG_USE_MUIC)		+= muic_n10l/
+else
 obj-$(CONFIG_USE_MUIC)		+= muic/
+endif
 
 obj-$(CONFIG_PARPORT)		+= parport/
 obj-$(CONFIG_NVM)		+= lightnvm/
@@ -161,7 +165,11 @@ obj-$(CONFIG_HYPERV)		+= hv/
 
 obj-$(CONFIG_PM_DEVFREQ)	+= devfreq/
 ifeq ($(CONFIG_BATTERY_SAMSUNG_V2), y)
-  obj-$(CONFIG_BATTERY_SAMSUNG)   += battery_v2/
+  ifeq ($(CONFIG_MACH_EXYNOS9810_R7), y)
+    obj-$(CONFIG_BATTERY_SAMSUNG)   += battery_v2_n10l/
+  else
+    obj-$(CONFIG_BATTERY_SAMSUNG)   += battery_v2/
+  endif
 else
   obj-$(CONFIG_BATTERY_SAMSUNG)   += battery/
 endif
@@ -188,7 +196,11 @@ obj-$(CONFIG_NVMEM)		+= nvmem/
 obj-$(CONFIG_FPGA)		+= fpga/
 
 # CCIC
+ifeq ($(CONFIG_MACH_EXYNOS9810_R7), y)
+obj-y	+= ccic_n10l/
+else
 obj-y	+= ccic/
+endif
 
 obj-$(CONFIG_EXYNOS_BTS)	+= bts/
 

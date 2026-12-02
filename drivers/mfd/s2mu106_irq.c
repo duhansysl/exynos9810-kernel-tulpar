@@ -28,13 +28,13 @@
 
 /* TODO : add IP Header file include*/
 #if defined(CONFIG_CHARGER_S2MU106)
-#include "../battery_v2/include/charger/s2mu106_charger.h"
+#include "../battery_v2_n10l/include/charger/s2mu106_charger.h"
 #endif
 #if defined(CONFIG_MUIC_S2MU106)
 #include <linux/muic/s2mu106-muic.h>
 #endif
 #if defined(CONFIG_PM_S2MU106)
-#include "../battery_v2/include/s2mu106_pmeter.h"
+#include "../battery_v2_n10l/include/s2mu106_pmeter.h"
 #endif
 #if defined(CONFIG_LEDS_S2MU106_FLASH)
 #include <linux/leds-s2mu106.h>
