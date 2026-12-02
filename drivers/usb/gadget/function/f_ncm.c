@@ -1205,6 +1205,7 @@ static int ncm_unwrap_ntb(struct gether *port,
 	struct f_ncm	*ncm = func_to_ncm(&port->func);
 	__le16		*tmp = (void *) skb->data;
 	unsigned	index, index2;
+	int		ndp_index;
 	unsigned	dg_len, dg_len2;
 	unsigned	ndp_len;
 	unsigned	block_len;
@@ -1344,10 +1345,11 @@ static int ncm_unwrap_ntb(struct gether *port,
 			 * Copy the data into a new skb.
 			 * This ensures the truesize is correct
 			 */
-			skb2 = netdev_alloc_skb_ip_align(ncm->netdev,
-							 dg_len - crc_len);
+			skb2 = alloc_skb(dg_len - crc_len + NET_IP_ALIGN,
+					 GFP_ATOMIC);
 			if (skb2 == NULL)
 				goto err;
+			skb_reserve(skb2, NET_IP_ALIGN);
 			memcpy(skb_put(skb2, dg_len - crc_len),
 			       skb->data + index, dg_len - crc_len);
 

@@ -1232,7 +1232,7 @@ static void queue_io(struct bdi_writeback *wb, struct wb_writeback_work *work)
 				     EXPIRE_DIRTY_ATIME, work);
 	if (moved)
 		wb_io_lists_populated(wb);
-	trace_writeback_queue_io(wb, work, moved);
+	trace_writeback_queue_io(wb, work, 0, moved);
 }
 
 static int write_inode(struct inode *inode, struct writeback_control *wbc)
