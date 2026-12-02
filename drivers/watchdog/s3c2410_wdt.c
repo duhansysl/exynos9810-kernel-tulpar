@@ -842,8 +842,9 @@ static int s3c2410wdt_panic_handler(struct notifier_block *nb,
 
 	return 0;
 }
+#endif
 
-inline int __s3c2410wdt_set_emergency_reset(unsigned int timeout_cnt, int index, unsigned long addr)
+static inline int __s3c2410wdt_set_emergency_reset(unsigned int timeout_cnt, int index, unsigned long addr)
 {
 	struct s3c2410_wdt *wdt = s3c_wdt[index];
 	unsigned int wtdat = 0;
@@ -868,12 +869,12 @@ inline int __s3c2410wdt_set_emergency_reset(unsigned int timeout_cnt, int index,
 	return 0;
 }
 
-inline int s3c2410wdt_set_emergency_reset(unsigned int timeout_cnt, int index)
+int s3c2410wdt_set_emergency_reset(unsigned int timeout_cnt, int index)
 {
 	return __s3c2410wdt_set_emergency_reset(timeout_cnt, index, _RET_IP_);
 }
 
-inline int s3c2410wdt_multistage_emergency_reset(unsigned int timeout_cnt)
+int s3c2410wdt_multistage_emergency_reset(unsigned int timeout_cnt)
 {
 	unsigned int wtdat = 0;
 	unsigned int wtcnt = wtdat + timeout_cnt;
@@ -896,7 +897,7 @@ inline int s3c2410wdt_multistage_emergency_reset(unsigned int timeout_cnt)
 	return 0;
 }
 
-inline void s3c2410wdt_reset_confirm(unsigned long mtime, int index)
+void s3c2410wdt_reset_confirm(unsigned long mtime, int index)
 {
 	struct s3c2410_wdt *wdt = s3c_wdt[index];
 	unsigned int wtcon, wtdat, wtcnt, disable_reg, mask_reset_reg;
@@ -944,7 +945,6 @@ inline void s3c2410wdt_reset_confirm(unsigned long mtime, int index)
 
 	/* This function does not return. */
 }
-#endif
 
 #ifdef CONFIG_PM_SLEEP
 static int s3c2410wdt_dev_suspend(struct device *dev)
