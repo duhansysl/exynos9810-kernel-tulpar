@@ -14,6 +14,33 @@ if VIDEO_EXYNOS
         source "drivers/media/platform/exynos/g2d1shot/Kconfig"
         source "drivers/media/platform/exynos/mfc/Kconfig"
         source "drivers/media/platform/exynos/smfc/Kconfig"
+        config VIDEO_EXYNOS_FIMC_IS2
+                bool "Exynos FIMC-IS2 (Image Subsystem) driver"
+                depends on VIDEO_EXYNOS
+                select MEDIA_EXYNOS
+                select EXYNOS_FIMC_IS
+                select VIDEOBUF2_ION
+                default n
+                help
+                  This is a v4l2 driver for exynos FIMC-IS device.
+
+        source "drivers/media/platform/exynos/fimc-is2/ischain/Kconfig"
+
+        choice
+                prompt "Use vender features"
+                depends on EXYNOS_FIMC_IS
+                default VENDER_DEFAULT
+                help
+                  Use the vender specific features.
+
+        config VENDER_DEFAULT
+                bool "Default"
+        config VENDER_MCD
+                bool "MCD"
+        config VENDER_PSV
+                bool "PSV"
+        endchoice
+
         if MACH_EXYNOS9810_R7
                 source "drivers/media/platform/exynos/fimc-is2_n10l/Kconfig"
         endif

@@ -675,5 +675,3 @@ config SSP_SUPPORT_MAGNETIC_OVERFLOW
 	default n
 	help
 	  If you want to use Register RW sysfs, it should be set.
-
-source "drivers/sensorhub/brcm/bbdpl/Kconfig"

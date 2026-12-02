@@ -782,5 +782,3 @@ config SENSORS_SABC
 	help
 		If you have to use sABC alogorithm, 
 		it should be set, it use camera lux.
-
-source "drivers/sensorhub/brcm_n10l/bbdpl/Kconfig"

@@ -264,6 +264,7 @@ endif
 if !MACH_EXYNOS9810_R7
 source "drivers/sensorhub/brcm/Kconfig"
 endif
+source "drivers/sensorhub/brcm/bbdpl/Kconfig"
 
 source "drivers/sensors/Kconfig"
 
