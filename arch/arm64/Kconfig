@@ -1362,6 +1362,43 @@ config RKP_CFP_TEST
 	help
 	  For test only.
 
+config EXYNOS_DTBTOOL
+	bool "Build Samsung DTBH table using dtbtool_exynos"
+	default n
+
+choice
+	prompt "Exynos device target"
+	default MACH_EXYNOS9810_R7
+
+config MACH_EXYNOS9810_R7
+	bool "Galaxy Note 10 Lite (SM-N770F)"
+
+config MACH_EXYNOS9810_CROWNLTE_EUR_OPEN
+	bool "Galaxy Note9 (SM-N960F)"
+	select EXYNOS_DTBTOOL
+
+config MACH_EXYNOS9810_STARLTE_EUR_OPEN
+	bool "Galaxy S9 (SM-G960F)"
+	select EXYNOS_DTBTOOL
+
+config MACH_EXYNOS9810_STAR2LTE_EUR_OPEN
+	bool "Galaxy S9+ (SM-G965F)"
+	select EXYNOS_DTBTOOL
+
+config MACH_EXYNOS9810_CROWNLTE_KOR
+	bool "Galaxy Note9 (SM-N960N)"
+	select EXYNOS_DTBTOOL
+
+config MACH_EXYNOS9810_STARLTE_KOR
+	bool "Galaxy S9 (SM-G960N)"
+	select EXYNOS_DTBTOOL
+
+config MACH_EXYNOS9810_STAR2LTE_KOR
+	bool "Galaxy S9+ (SM-G965N)"
+	select EXYNOS_DTBTOOL
+
+endchoice
+
 endmenu
 
 menu "Userspace binary formats"
