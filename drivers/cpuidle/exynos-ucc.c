@@ -69,10 +69,16 @@ static void update_cur_cstate(void)
 {
 	int value = ucc_get_value();
 
+	if (!ucc_initialized || !ucc_configs)
+		return;
+
 	if (value < 0) {
 		cpumask_copy(&cur_cstate, cpu_possible_mask);
 		return;
 	}
+
+	if (value >= ucc_config_count)
+		return;
 
 	cpumask_copy(&cur_cstate, &ucc_configs[value].cstate);
 }
@@ -174,7 +180,12 @@ void __init init_exynos_ucc(void)
 	int i = 0;
 
 	dn = of_find_node_by_name(NULL, "cpuidle-ucc");
+	if (!dn)
+		return;
+
 	ucc_config_count = of_get_child_count(dn);
+	if (ucc_config_count <= 0)
+		return;
 
 	ucc_configs = kcalloc(ucc_config_count,
 				sizeof(struct ucc_config), GFP_KERNEL);
