@@ -3055,7 +3055,7 @@ static int max98512_i2c_probe(struct i2c_client *i2c,
 	msg_maxim("End. driver_data %ld", id->driver_data);
 
 #ifdef CONFIG_SND_SOC_SAMSUNG_AUDIO
-	sec_audio_bootlog(6, &i2c->dev, "%s: done\n", __func__);
+	sec_audio_bootlog(6, "%s: done\n", __func__);
 #endif
 
 	return 0;
@@ -3075,7 +3075,7 @@ err_alloc_pdata:
 err_alloc_priv:
 	msg_maxim("Failed with %d. driver_data %ld", ret, id->driver_data);
 #ifdef CONFIG_SND_SOC_SAMSUNG_AUDIO
-	sec_audio_bootlog(3, &i2c->dev, "%s: Failed to register codec %d\n", __func__, ret);
+	sec_audio_bootlog(3, "%s: Failed to register codec %d\n", __func__, ret);
 #endif
 
 	return ret;

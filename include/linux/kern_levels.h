@@ -48,8 +48,6 @@
 #define LOGLEVEL_INFO		6	/* informational */
 #define LOGLEVEL_DEBUG		7	/* debug-level messages */
 
-#ifdef CONFIG_SEC_DEBUG_AUTO_COMMENT
 #define LOGLEVEL_PR_AUTO_BASE	90	/* base log level for auto summary */
-#endif
 
 #endif
