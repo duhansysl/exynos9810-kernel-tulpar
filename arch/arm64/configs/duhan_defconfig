@@ -1,0 +1,7 @@
+#
+# duhan_defconfig (Mods, Backports and Features)
+#
+CONFIG_ARGOS=y
+CONFIG_ARGOS_CLUSTER_NUM=2
+CONFIG_PAGE_BOOST=y
+CONFIG_PROCESS_RECLAIM=y
