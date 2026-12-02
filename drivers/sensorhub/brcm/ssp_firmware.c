@@ -14,10 +14,14 @@
  */
 #include "ssp.h"
 
-#ifdef CONFIG_SENSORS_SSP_GTACTIVE3
-#define SSP_FIRMWARE_REVISION_BCM	23030400  /*Android Q*/
-#else	// anote
-#define SSP_FIRMWARE_REVISION_BCM	23060100  /*Android R*/
+#if defined(CONFIG_SENSORS_SSP_STAR)
+#define SSP_FIRMWARE_REVISION_BCM       22072000  /*Android Q*/
+#elif defined(CONFIG_SENSORS_SSP_CROWN)
+#define SSP_FIRMWARE_REVISION_BCM       22072000  /*Android Q*/
+#elif defined(CONFIG_SENSORS_SSP_HAECHI)
+#define SSP_FIRMWARE_REVISION_BCM       22072000  /*Android Q*/
+#else
+#define SSP_FIRMWARE_REVISION_BCM       00000000
 #endif
 
 unsigned int get_module_rev(struct ssp_data *data)
