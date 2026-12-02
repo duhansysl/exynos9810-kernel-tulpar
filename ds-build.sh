@@ -711,6 +711,7 @@ PACK_KERNEL_ZIP()
 			cp "$CR_DTBO" "$CR_OUTZIP/floyd/N770F-dtbo"
 		fi
 		mkdir -p "$CR_PRODUCT"
+		rm -f "$CR_PRODUCT/$zver.zip"
 		echo " Generating ZIP Package for $zver"
 		sed -i "s/fkv/$zver/g" "$CR_OUTZIP/META-INF/com/google/android/update-binary"
 		(cd "$CR_OUTZIP" && zip -r "$CR_PRODUCT/$zver.zip" .)
