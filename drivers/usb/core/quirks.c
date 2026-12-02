@@ -305,6 +305,9 @@ static const struct usb_device_id usb_quirk_list[] = {
 	/* FTDI USB2Serial device */
 	{ USB_DEVICE(0x0403, 0x6015), .driver_info = USB_FTDI_DEVICE_RECOVERY },
 #endif
+
+	/* novation SoundControl XL */
+	{ USB_DEVICE(0x1235, 0x0061), .driver_info = USB_QUIRK_RESET_RESUME },
 	{ }  /* terminating entry must be last */
 };
 
