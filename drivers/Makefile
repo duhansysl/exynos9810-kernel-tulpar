@@ -65,6 +65,7 @@ obj-$(CONFIG_CONNECTOR)		+= connector/
 obj-$(CONFIG_FB_I810)           += video/fbdev/i810/
 obj-$(CONFIG_FB_INTEL)          += video/fbdev/intelfb/
 
+obj-$(CONFIG_DEV_RIL_BRIDGE)	+= misc/dev_ril_bridge/
 ifeq ($(CONFIG_MACH_EXYNOS9810_R7), y)
 obj-$(CONFIG_USE_MUIC)		+= muic_n10l/
 else
