@@ -1889,8 +1889,9 @@ static int dsim_init_resources(struct dsim_device *dsim, struct platform_device 
 
 	ret = of_property_read_u32(dsim->phy->dev.of_node, "sysreg_bits", &dsim->res.ss_regs_bits);
 	if (ret < 0) {
-		dsim_err("sysreg_bits of_property_read_u32 fail\n");
-		return -EINVAL;
+		dsim->res.ss_regs_bits = SEL_RESET_DPHY_MASK(dsim->id);
+		dsim_info("sysreg_bits not found in dt, using default 0x%x\n",
+			  dsim->res.ss_regs_bits);
 	}
 
 	dsim->res.phy_iso_reg = syscon_regmap_lookup_by_phandle(dsim->phy->dev.of_node, "samsung,pmu-syscon");
@@ -1907,8 +1908,9 @@ static int dsim_init_resources(struct dsim_device *dsim, struct platform_device 
 
 	ret = of_property_read_u32(dsim->phy->dev.of_node, "isolation_bits", &dsim->res.phy_iso_bits);
 	if (ret < 0) {
-		dsim_err("isolation_bits of_property_read_u32 fail\n");
-		return -EINVAL;
+		dsim->res.phy_iso_bits = 0x1;
+		dsim_info("isolation_bits not found in dt, using default 0x%x\n",
+			  dsim->res.phy_iso_bits);
 	}
 
 	return 0;
