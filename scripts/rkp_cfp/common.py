@@ -16,7 +16,7 @@ ident_rec = re.compile(ident_re)
 
 class MyPrettyPrinter(pprint.PrettyPrinter):
     def format(self, object, context, maxlevels, level):
-        if isinstance(object, unicode):
+        if isinstance(object, str):
             return (object.encode('utf8'), True, False)
         return pprint.PrettyPrinter.format(self, object, context, maxlevels, level)
 
@@ -164,5 +164,5 @@ if os.path.isfile(func_file):
         for line in f:
             keep_magic.add(line.strip())
 else:
-    print "Skipping ", func_file
+    print("Skipping ", func_file)
        

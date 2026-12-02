@@ -87,6 +87,8 @@ static void usage(void)
  */
 static inline int is_arm_mapping_symbol(const char *str)
 {
+	if (strncmp(str, "__efistub_", 10) == 0)
+		str += 10;
 	return str[0] == '$' && strchr("axtd", str[1])
 	       && (str[2] == '\0' || str[2] == '.');
 }
@@ -389,9 +391,9 @@ static void write_src(void)
 			}
 			if (overflow) {
 				fprintf(stderr, "kallsyms failure: "
-					"%s symbol value %#llx out of range in relative mode\n",
+					"%s symbol value %#llx (name: %s, relative_base: %#llx, offset: %lld) out of range in relative mode\n",
 					symbol_absolute(&table[i]) ? "absolute" : "relative",
-					table[i].addr);
+					table[i].addr, (char *)&table[i].sym[1], relative_base, offset);
 				exit(EXIT_FAILURE);
 			}
 			printf("\t.long\t%#x\n", (int)offset);
