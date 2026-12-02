@@ -14,6 +14,6 @@ config VENDER_MCD
         bool "MCD"
 endchoice
 
-source "drivers/media/platform/exynos/fimc-is2/vendor/default/Kconfig"
-source "drivers/media/platform/exynos/fimc-is2/vendor/mcd/Kconfig"
+source "drivers/media/platform/exynos/fimc-is2_n10l/vendor/default/Kconfig"
+source "drivers/media/platform/exynos/fimc-is2_n10l/vendor/mcd/Kconfig"
 endmenu

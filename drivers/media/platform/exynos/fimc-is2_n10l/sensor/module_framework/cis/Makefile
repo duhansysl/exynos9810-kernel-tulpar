@@ -32,11 +32,11 @@ obj-$(CONFIG_CAMERA_CIS_IMX241_OBJ) += fimc-is-cis-imx241.o
 obj-$(CONFIG_CAMERA_CIS_IMX616_OBJ) += fimc-is-cis-imx616.o
 obj-$(CONFIG_CAMERA_CIS_SR259_OBJ) += fimc-is-cis-sr259.o
 
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/include
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/vendor
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/sensor/module_framework
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/sensor/
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/include
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/vendor
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/sensor/module_framework
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/sensor/
 ifeq ($(CONFIG_COMPANION_DIRECT_USE),y)
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/vendor/mcd/preprocessor
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/vendor/mcd/preprocessor
 endif

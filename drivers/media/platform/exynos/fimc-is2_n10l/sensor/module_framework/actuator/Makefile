@@ -10,12 +10,12 @@ obj-$(CONFIG_CAMERA_ACT_DW9807_OBJ) += fimc-is-actuator-dw9807.o
 obj-$(CONFIG_CAMERA_ACT_DW9808_OBJ) += fimc-is-actuator-dw9808.o
 obj-$(CONFIG_CAMERA_ACT_ZC533_OBJ) += fimc-is-actuator-zc533.o
 
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/include
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/vendor
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/hardware/api
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/sensor
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/sensor/module_framework
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/include
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/vendor
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/hardware/api
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/sensor
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/sensor/module_framework
 ifeq ($(CONFIG_COMPANION_DIRECT_USE),y)
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/vendor/mcd/preprocessor
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/vendor/mcd/preprocessor
 endif

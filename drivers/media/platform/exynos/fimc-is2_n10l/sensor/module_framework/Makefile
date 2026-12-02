@@ -4,8 +4,8 @@ obj-$(CONFIG_USE_DIRECT_IS_CONTROL)	+= fimc-is-interface-sensor.o \
 				       fimc-is-control-actuator.o \
 				       fimc-is-device-sensor-peri.o
 
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/include
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/include
 ifeq ($(CONFIG_COMPANION_DIRECT_USE),y)
-EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2/vendor/mcd/preprocessor
+EXTRA_CFLAGS += -Idrivers/media/platform/exynos/fimc-is2_n10l/vendor/mcd/preprocessor
 endif
