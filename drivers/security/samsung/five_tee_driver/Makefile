@@ -49,8 +49,13 @@ ifeq ($(CONFIG_FIVE_USE_TRUSTONIC), y)
     else
       $(error "Unknown SoC")
     endif
-    ccflags-y += -I$(srctree)/drivers/gud/gud-$(PLATFORM)/MobiCoreDriver
-    ccflags-y += -I$(srctree)/drivers/gud/gud-$(PLATFORM)/MobiCoreDriver/public
+    ifeq ($(CONFIG_MACH_EXYNOS9810_R7), y)
+      ccflags-y += -I$(srctree)/drivers/gud/gud-$(PLATFORM)_n10l/MobiCoreDriver
+      ccflags-y += -I$(srctree)/drivers/gud/gud-$(PLATFORM)_n10l/MobiCoreDriver/public
+    else
+      ccflags-y += -I$(srctree)/drivers/gud/gud-$(PLATFORM)/MobiCoreDriver
+      ccflags-y += -I$(srctree)/drivers/gud/gud-$(PLATFORM)/MobiCoreDriver/public
+    endif
   endif # CONFIG_MACH_MT6768
 endif # CONFIG_FIVE_USE_TRUSTONIC
 
