@@ -1110,7 +1110,7 @@ static void exynos_ss_print_freqinfo(void)
 	for (i = 0; i < ESS_FLAG_END; i++) {
 		idx = atomic_read(&ess_lastinfo.freq_last_idx[i]) & (ARRAY_SIZE(ess_log->freq) - 1);
 		freq_name = ess_log->freq[idx].freq_name;
-		if (strncmp(freq_name, ess_freq_name[i], strlen(ess_freq_name[i]))) {
+		if (!freq_name || strncmp(freq_name, ess_freq_name[i], strlen(ess_freq_name[i]))) {
 			pr_info("%10s: no infomation\n", ess_freq_name[i]);
 			continue;
 		}
