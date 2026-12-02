@@ -63,7 +63,7 @@
 #if defined(CONFIG_BATTERY_SAMSUNG_LEGO_STYLE)
 #include "../../battery/common/include/sec_charging_common.h"
 #else
-#include "../../battery_v2/include/sec_charging_common.h"
+#include "../../battery_v2_n10l/include/sec_charging_common.h"
 #endif
 
 #if defined(CONFIG_MUIC_HV_MAX77865)

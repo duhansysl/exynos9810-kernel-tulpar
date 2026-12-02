@@ -58,7 +58,7 @@
 #if defined(CONFIG_BATTERY_SAMSUNG_LEGO_STYLE)
 #include "../../battery/common/include/sec_charging_common.h"
 #elif defined(CONFIG_MUIC_HV) || defined(CONFIG_SUPPORT_QC30)
-#include "../../battery_v2/include/sec_charging_common.h"
+#include "../../battery_v2_n10l/include/sec_charging_common.h"
 #endif
 
 static int muic_resolve_attached_dev(muic_data_t *pmuic)

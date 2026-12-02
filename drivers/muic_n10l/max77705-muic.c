@@ -56,7 +56,7 @@
 #include <linux/sec_ext.h>
 #include <linux/sec_batt.h>
 
-#include "../battery_v2/include/sec_charging_common.h"
+#include "../battery_v2_n10l/include/sec_charging_common.h"
 
 struct max77705_muic_data *g_muic_data;
 
