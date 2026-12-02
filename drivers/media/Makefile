@@ -38,5 +38,6 @@ obj-y += rc/
 #
 
 obj-y += common/ platform/ pci/ usb/ mmc/ firewire/ spi/
+obj-$(CONFIG_TDMB) += tdmb/
 obj-$(CONFIG_VIDEO_DEV) += radio/
 
