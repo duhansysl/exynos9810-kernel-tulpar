@@ -8,6 +8,7 @@
 #include <linux/mutex.h>
 #include <linux/spinlock.h>
 #include <linux/stop_machine.h>
+#include <linux/psi.h>
 #include <linux/irq_work.h>
 #include <linux/tick.h>
 #include <linux/slab.h>
@@ -1879,6 +1880,27 @@ task_rq_unlock(struct rq *rq, struct task_struct *p, struct rq_flags *rf)
 	lockdep_unpin_lock(&rq->lock, rf->cookie);
 	raw_spin_unlock(&rq->lock);
 	raw_spin_unlock_irqrestore(&p->pi_lock, rf->flags);
+}
+
+static inline struct rq *
+this_rq_lock_irq(struct rq_flags *rf)
+	__acquires(rq->lock)
+{
+	struct rq *rq;
+
+	local_irq_disable();
+	rq = this_rq();
+	raw_spin_lock(&rq->lock);
+	rf->cookie = lockdep_pin_lock(&rq->lock);
+	return rq;
+}
+
+static inline void
+rq_unlock_irq(struct rq *rq, struct rq_flags *rf)
+	__releases(rq->lock)
+{
+	lockdep_unpin_lock(&rq->lock, rf->cookie);
+	raw_spin_unlock_irq(&rq->lock);
 }
 
 extern struct rq *lock_rq_of(struct task_struct *p, struct rq_flags *flags);
