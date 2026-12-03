@@ -279,6 +279,10 @@ else
 	expr 0$(cat .old_version) + 1 >.version;
 fi;
 
+if [ -n "${CONFIG_LTO_CLANG}" ]; then
+	${MAKE} -f "${srctree}/scripts/Makefile.build" obj=init
+fi
+
 archive_builtin
 
 #link vmlinux.o

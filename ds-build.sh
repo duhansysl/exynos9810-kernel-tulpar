@@ -240,7 +240,6 @@ else
 	rm -rf "$CR_DTS_SAMSUNG"/.*.cmd
 	rm -rf "$CR_DTS_SAMSUNG"/*.dtbo
 	rm -rf "$CR_DIR/.config"
-	rm -rf "$CR_DIR/.version"
 	rm -rf "$CR_DEFCONFIG/tmp_defconfig"
 fi
 }
