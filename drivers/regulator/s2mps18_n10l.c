@@ -830,7 +830,7 @@ static irqreturn_t s2mps18_buck_ocp_irq(int irq, void *data)
 	}
 	mutex_unlock(&s2mps18->lock);
 	desc = irq_to_desc(irq);
-	if (desc && desc->action && desc->action->name)
+	if (i < NUM_OCP_IRQS && desc && desc->action && desc->action->name)
 		pr_info("BUCK OCP IRQ %d, %s, count: (%d)\n", irq, desc->action->name,
 			buck_ocp_cnt[i]);
 
@@ -1023,6 +1023,8 @@ static int s2mps18_pmic_probe(struct platform_device *pdev)
 			s2mps18->th140C_irq, ret);
 	}
 
+	for (i = 0; i < NUM_OCP_IRQS; i++)
+		buck_ocp_irqs[i] = buck_ocp_irq + i;
 	for (i = 0; i < NUM_OCP_IRQS; i++) {
 		sprintf(buck_ocp_irqname[i], "B%d-OCP-irq", i + 1);
 
@@ -1034,8 +1036,6 @@ static int s2mps18_pmic_probe(struct platform_device *pdev)
 		if (ret < 0)
 			dev_err(&pdev->dev, "Failed to request BUCK OCP: %d: %d\n",
 					i + 1, ret);
-
-		buck_ocp_irqs[i] = buck_ocp_irq + i;
 	}
 
 #ifdef CONFIG_DEBUG_FS
