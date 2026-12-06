@@ -26,12 +26,9 @@ static const struct file_operations cmdline_proc_fops = {
 
 static void proc_cmdline_set(char *name, char *value)
 {
-	char flag_str[COMMAND_LINE_SIZE];
-	char *flag_substr, *flag_space_substr, *cmd = flag_str;
+	char *flag_substr, *flag_space_substr;
 
-	strcpy(cmd, name);
-
-	flag_substr = strstr(updated_command_line, cmd);
+	flag_substr = strstr(updated_command_line, name);
 	if (flag_substr) {
 		flag_space_substr = strchr(flag_substr, ' ');
 		if (!flag_space_substr)

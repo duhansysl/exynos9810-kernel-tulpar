@@ -230,11 +230,11 @@ struct poc_partition {
 	u32 magicnum_size;
 
 	/* properties */
-	int need_preload:1;
+	unsigned int need_preload:1;
 
 	/* result */
-	int preload_done:1;
-	int chksum_ok:1;
+	unsigned int preload_done:1;
+	unsigned int chksum_ok:1;
 };
 
 struct panel_poc_data {

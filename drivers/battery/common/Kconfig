@@ -176,7 +176,7 @@ config BATTERY_AGE_FORECAST
 	  Say Y to use calc time to full function.
 
 config ENG_BATTERY_CONCEPT
-       bool "enable temp block"
+       tristate "enable temp block"
        default n
        help
 	 Say Y to enable CONFIG_ENG_BATTERY_CONCEPT

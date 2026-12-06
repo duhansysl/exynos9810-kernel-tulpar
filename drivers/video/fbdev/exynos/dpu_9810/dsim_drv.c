@@ -748,7 +748,7 @@ static int dsim_get_clocks(struct dsim_device *dsim)
 	return 0;
 }
 
-static int dsim_get_gpios(struct dsim_device *dsim)
+static int __maybe_unused dsim_get_gpios(struct dsim_device *dsim)
 {
 	struct device *dev = dsim->dev;
 	struct dsim_resources *res = &dsim->res;
@@ -778,7 +778,7 @@ static int dsim_get_gpios(struct dsim_device *dsim)
 	return 0;
 }
 
-static int dsim_reset_panel(struct dsim_device *dsim)
+static int __maybe_unused dsim_reset_panel(struct dsim_device *dsim)
 {
 	struct dsim_resources *res = &dsim->res;
 	int ret;
