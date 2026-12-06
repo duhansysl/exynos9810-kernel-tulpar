@@ -159,6 +159,10 @@ unmap_kernel_range(unsigned long addr, unsigned long size)
 }
 #endif
 
+static inline void set_vm_flush_reset_perms(void *addr)
+{
+}
+
 /* Allocate/destroy a 'vmalloc' VM area. */
 extern struct vm_struct *alloc_vm_area(size_t size, pte_t **ptes);
 extern void free_vm_area(struct vm_struct *area);

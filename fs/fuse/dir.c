@@ -3987,12 +3987,13 @@ static int fuse_getattr(struct vfsmount *mnt, struct dentry *entry,
 
 #ifdef CONFIG_FUSE_BPF
 	if (fi->backing_inode) {
+		struct path path = { .mnt = mnt, .dentry = entry };
 		attr_version = fuse_get_attr_version(fc);
 		fer = fuse_bpf_backing(inode, struct fuse_getattr_io,
 				       fuse_getattr_initialize,
 				       fuse_getattr_backing,
-				       fuse_getattr_finalize, inode, path,
-				       stat, request_mask, flags,
+				       fuse_getattr_finalize, inode, &path,
+				       stat, 0, 0,
 				       attr_version);
 		if (fer.ret)
 			return PTR_ERR_OR_ZERO(fer.result);
