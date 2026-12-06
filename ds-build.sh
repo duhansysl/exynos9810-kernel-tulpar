@@ -45,7 +45,7 @@ CR_DTBO=$CR_DIR/arch/$CR_ARCH/boot/dtbo.img
 CR_DEFCONFIG=$CR_DIR/arch/$CR_ARCH/configs
 # Kernel Name and Version
 CR_VERSION=V2.0
-CR_NAME=DS-ACK
+CR_NAME=DS-TULPAR
 # Thread count
 CR_JOBS=$(nproc --all)
 # Target Android version
@@ -727,6 +727,9 @@ PACK_KERNEL_ZIP()
 if [ "${DS_NONINTERACTIVE:-0}" != "1" ]; then
 	clear
 	echo "----------------------------------------------"
+	echo "Exynos9810 Kernel Project by @duhansysl "
+	echo "----------------------------------------------"	
+	echo
 	echo "$CR_NAME $CR_VERSION Build Script $CR_DATE"
 	if [ "$1" = "-d" ]; then
 		BUILD_DEBUG
