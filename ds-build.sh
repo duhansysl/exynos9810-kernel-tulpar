@@ -56,6 +56,12 @@ CR_DATE=$(date +%d.%m.%Y)
 # General init
 export KSU_MANUAL_HOOK=y
 export CONFIG_KSU_MANUAL_HOOK=y
+# KernelSU-Next: legacy branch pinned to b933b1f7 (v3.4.2 + Linux 4.9 backports)
+CR_KSU_PIN=b933b1f728116a456fbebf27b6a8772a640cdf23
+CR_KSU_TAG=v3.4.2
+CR_KSU_PATCH=$CR_DIR/patches/kernelsu-next-v3.4.2-exynos9810.patch
+export KSU_VERSION_TAG_OVERRIDE=$CR_KSU_TAG
+export KSU_VERSION_OVERRIDE=33355
 export ANDROID_MAJOR_VERSION=$CR_ANDROID
 export PLATFORM_VERSION=$CR_PLATFORM
 export $CR_ARCH
@@ -254,7 +260,16 @@ BUILD_IMAGE_NAME()
 # Build options
 BUILD_OPTIONS()
 {
-	KSU_VERSION=$( [ -f "drivers/kernelsu/Makefile" ] && grep -oP '(?<=-DKSU_VERSION=)[0-9]+' drivers/kernelsu/Makefile )
+	if [ -d "KernelSU-Next/.git" ] || [ -f "KernelSU-Next/.git" ]; then
+		KSU_GIT_COUNT=$(git -C KernelSU-Next rev-list --count HEAD 2>/dev/null)
+		KSU_GIT_TAG=${KSU_VERSION_TAG_OVERRIDE:-$(git -C KernelSU-Next describe --tags --abbrev=0 2>/dev/null)}
+		KSU_OFFSET=$(grep -oP '(?<=expr 30000 \+ \$\(KSU_GIT_VERSION\) \+ )[0-9]+' drivers/kernelsu/Kbuild 2>/dev/null || echo 289)
+		if [ -n "$KSU_VERSION_OVERRIDE" ]; then
+			KSU_VERSION=$KSU_VERSION_OVERRIDE
+		elif [ -n "$KSU_GIT_COUNT" ]; then
+			KSU_VERSION=$((30000 + KSU_GIT_COUNT + ${KSU_OFFSET:-289}))
+		fi
+	fi
 	echo "----------------------------------------------"
 	echo " DS Kernel Build Options "
 	echo " "
@@ -273,9 +288,9 @@ BUILD_OPTIONS()
 	fi
 	if [[ "$CR_KSU" =~ ^[yY]$ ]]; then
 		if [ -n "$KSU_VERSION" ]; then
-			echo " KernelSU	- Version: $KSU_VERSION"
+			echo " KernelSU	- Version: $KSU_VERSION (${KSU_GIT_TAG:-$CR_KSU_TAG}) [Manual Hook]"
 		else
-			echo " KernelSU	- Enabled"
+			echo " KernelSU	- Enabled [Manual Hook]"
 		fi
 	else
 		echo " KernelSU	- Disabled"
@@ -327,7 +342,18 @@ BUILD_GENERATE_CONFIG()
 	fi
 	if [[ "$CR_KSU" =~ ^[yY]$ ]]; then
 		echo " Building KernelSU"
+		if [ "$(git -C "$CR_DIR/KernelSU-Next" rev-parse HEAD 2>/dev/null)" != "$CR_KSU_PIN" ]; then
+			echo " KernelSU-Next must be at $CR_KSU_PIN (git submodule update --init)"
+			exit 1
+		fi
+		if git -C "$CR_DIR/KernelSU-Next" apply --reverse --check "$CR_KSU_PATCH" 2>/dev/null; then
+			echo " KernelSU-Next 4.9 patch already applied"
+		else
+			git -C "$CR_DIR/KernelSU-Next" apply --check "$CR_KSU_PATCH" || exit 1
+			git -C "$CR_DIR/KernelSU-Next" apply "$CR_KSU_PATCH" || exit 1
+		fi
 		echo "CONFIG_KSU=y" >> "$CR_DEFCONFIG/tmp_defconfig"
+		echo "CONFIG_KSU_MANUAL_HOOK=y" >> "$CR_DEFCONFIG/tmp_defconfig"
 		CR_IMAGE_NAME=$CR_IMAGE_NAME-KSU
 		zver=$zver-KernelSU
 	else
@@ -343,7 +369,16 @@ BUILD_GENERATE_CONFIG()
 # Kernel information Function
 BUILD_OUT()
 {
-	KSU_VERSION=$( [ -f "drivers/kernelsu/Makefile" ] && grep -oP '(?<=-DKSU_VERSION=)[0-9]+' drivers/kernelsu/Makefile )
+	if [ -d "KernelSU-Next/.git" ] || [ -f "KernelSU-Next/.git" ]; then
+		KSU_GIT_COUNT=$(git -C KernelSU-Next rev-list --count HEAD 2>/dev/null)
+		KSU_GIT_TAG=${KSU_VERSION_TAG_OVERRIDE:-$(git -C KernelSU-Next describe --tags --abbrev=0 2>/dev/null)}
+		KSU_OFFSET=$(grep -oP '(?<=expr 30000 \+ \$\(KSU_GIT_VERSION\) \+ )[0-9]+' drivers/kernelsu/Kbuild 2>/dev/null || echo 289)
+		if [ -n "$KSU_VERSION_OVERRIDE" ]; then
+			KSU_VERSION=$KSU_VERSION_OVERRIDE
+		elif [ -n "$KSU_GIT_COUNT" ]; then
+			KSU_VERSION=$((30000 + KSU_GIT_COUNT + ${KSU_OFFSET:-289}))
+		fi
+	fi
 	echo "----------------------------------------------"
 	echo " Kernel		- $CR_IMAGE_NAME"
 	echo " Device		- $CR_VARIANT"
@@ -360,9 +395,9 @@ BUILD_OUT()
 	fi
 	if [[ "$CR_KSU" =~ ^[yY]$ ]]; then
 		if [ -n "$KSU_VERSION" ]; then
-			echo " KernelSU	- Version: $KSU_VERSION"
+			echo " KernelSU	- Version: $KSU_VERSION (${KSU_GIT_TAG:-$CR_KSU_TAG}) [Manual Hook]"
 		else
-			echo " KernelSU	- Enabled"
+			echo " KernelSU	- Enabled [Manual Hook]"
 		fi
 	else
 		echo " KernelSU	- Disabled"
