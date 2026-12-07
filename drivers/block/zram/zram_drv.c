@@ -44,6 +44,7 @@
 #include <linux/compat.h>
 #include <uapi/linux/falloc.h>
 #include <linux/sched.h>
+#include <linux/magic.h>
 
 #include "zram_drv.h"
 #include "../loop.h"
@@ -365,6 +366,11 @@ static int zram_pin_backing_file(struct zram *zram)
 	int __user *buf;
 	int set = F2FS_SET_PIN_FILE;
 	int ret;
+
+	if (file->f_inode->i_sb->s_magic != F2FS_SUPER_MAGIC) {
+		pr_info("%s skipped due to loop_device is not F2FS\n", __func__);
+		return 0;
+	}
 
 	buf = compat_alloc_user_space(sizeof(*buf));
 	if (!buf) {
