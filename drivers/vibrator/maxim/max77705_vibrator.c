@@ -175,16 +175,6 @@ static int max77705_vib_set_ratio(struct max77705_vibrator_drvdata *ddata)
 {
 	int ratio;
 
-	if (ddata->is_high_temp)
-		ratio = ddata->pdata->high_temp_ratio;
-	else {
-#if defined(CONFIG_MAX77705_VIB_FOLD_MODEL)
-		ratio = set_fold_model_ratio(ddata);
-#else
-		ratio = ddata->pdata->normal_ratio;
-#endif
-	}
-
 	pr_info("ratio set to %d\n", ratio);
 
 	return ratio;
@@ -683,7 +673,7 @@ static int max77705_vibrator_suspend(struct platform_device *pdev,
 	struct max77705_vibrator_drvdata *ddata
 		= platform_get_drvdata(pdev);
 
-	if (ddata && &ddata->sec_vib_ddata) {
+	if (ddata) {
 		kthread_flush_worker(&ddata->sec_vib_ddata.kworker);
 		hrtimer_cancel(&ddata->sec_vib_ddata.timer);
 	}
