@@ -211,11 +211,8 @@ obj-$(CONFIG_TEE)		+= tee/
 obj-$(CONFIG_SEC_EXT)           += samsung/
 
 # vibrator / motor
-ifeq ($(CONFIG_MACH_EXYNOS9810_R7),y)
 obj-y				+= vibrator/
-else
 obj-y				+= motor/
-endif
 
 # optics
 obj-$(CONFIG_SENSORS_HRMSENSOR)	+= optics/

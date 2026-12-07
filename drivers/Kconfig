@@ -243,12 +243,9 @@ source "drivers/tee/Kconfig"
 
 source "drivers/samsung/Kconfig"
 
-if MACH_EXYNOS9810_R7
 source "drivers/vibrator/Kconfig"
-endif
-if !MACH_EXYNOS9810_R7
+
 source "drivers/motor/Kconfig"
-endif
 
 source "drivers/optics/Kconfig"
 

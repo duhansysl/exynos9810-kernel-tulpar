@@ -4,3 +4,5 @@ source "drivers/vibrator/dc/Kconfig"
 
 source "drivers/vibrator/imagis/Kconfig"
 
+source "drivers/vibrator/maxim/Kconfig"
+
