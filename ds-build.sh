@@ -254,6 +254,7 @@ fi
 BUILD_IMAGE_NAME()
 {
 	CR_IMAGE_NAME=$CR_NAME-$CR_VERSION-$CR_VARIANT-$CR_DATE
+	CR_LOCALVERSION=$CR_NAME-$CR_VERSION-$CR_VARIANT
 	zver=$CR_NAME-$CR_VERSION-$CR_DATE
 }
 
@@ -336,6 +337,7 @@ BUILD_GENERATE_CONFIG()
 		echo " Building SELinux Permissive Kernel"
 		echo "CONFIG_ALWAYS_PERMISSIVE=y" >> "$CR_DEFCONFIG/tmp_defconfig"
 		CR_IMAGE_NAME=$CR_IMAGE_NAME-Permissive
+		CR_LOCALVERSION=$CR_LOCALVERSION-Permissive
 		zver=$zver-Permissive
 	else
 		echo " Building SELinux Enforced Kernel"
@@ -420,7 +422,7 @@ BUILD_ZIMAGE()
 	echo "----------------------------------------------"
 	echo " "
 	echo "Building zImage for $CR_VARIANT"
-	export LOCALVERSION=-$CR_IMAGE_NAME
+	export LOCALVERSION=-$CR_LOCALVERSION
 	echo "Make $CR_CONFIG"
 	$compile $CR_CONFIG
 	echo "Make Kernel with $CR_COMPILER_ARG"
