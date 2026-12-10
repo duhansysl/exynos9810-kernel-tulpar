@@ -626,6 +626,10 @@ unsigned long cpu_util_wake(int cpu, struct task_struct *p)
 	capacity = capacity_orig_of(cpu);
 	util = max_t(long, cpu_util(cpu) - task_util(p), 0);
 
+	if (sched_feat(UTIL_EST))
+		util = max_t(unsigned long, util,
+			     READ_ONCE(cpu_rq(cpu)->cfs.avg.util_est.enqueued));
+
 	return (util >= capacity) ? capacity : util;
 }
 
