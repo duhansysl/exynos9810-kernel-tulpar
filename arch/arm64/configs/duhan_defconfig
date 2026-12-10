@@ -16,3 +16,8 @@ CONFIG_RELR=y
 # CONFIG_CRYPTO_FIPS is not set
 CONFIG_PSI=y
 # CONFIG_PSI_DEFAULT_DISABLED is not set
+
+# Scheduler PELT half-life (16ms for faster ramp-up)
+# CONFIG_PELT_HALFLIFE_32 is not set
+CONFIG_PELT_HALFLIFE_16=y
+# CONFIG_PELT_HALFLIFE_8 is not set
