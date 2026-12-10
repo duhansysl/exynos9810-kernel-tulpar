@@ -90,12 +90,14 @@ CR_CONFIG_INTL=eur_defconfig
 CR_CONFIG_KOR=kor_defconfig
 CR_SELINUX="${CR_SELINUX:-2}"
 CR_KSU="${CR_KSU:-n}"
+CR_ENG="${CR_ENG:-n}"
 CR_CLEAN="${CR_CLEAN:-n}"
 # Default Compilation
 DEFAULT_TARGET=3   # crownlte
 DEFAULT_COMPILER=4 # Google Clang 20
 DEFAULT_SELINUX=2  # enforce
 DEFAULT_KSU=n      # disabled
+DEFAULT_ENG=n      # disabled
 DEFAULT_CLEAN=n    # dirty
 #####################################################
 
@@ -296,6 +298,11 @@ BUILD_OPTIONS()
 	else
 		echo " KernelSU	- Disabled"
 	fi
+	if [[ "$CR_ENG" =~ ^[yY]$ ]]; then
+		echo " Engineering	- Enabled"
+	else
+		echo " Engineering	- Disabled"
+	fi
 	echo " "
 }
 
@@ -361,6 +368,50 @@ BUILD_GENERATE_CONFIG()
 	else
 		echo "# CONFIG_KSU is not set" >> "$CR_DEFCONFIG/tmp_defconfig"
 	fi
+	if [[ "$CR_ENG" =~ ^[yY]$ ]]; then
+		echo " Building Engineering Mode"
+		cat << 'EOF' >> "$CR_DEFCONFIG/tmp_defconfig"
+CONFIG_EXYNOS_ITMON=y
+CONFIG_EXYNOS_SNAPSHOT=y
+CONFIG_EXYNOS_SNAPSHOT_LOGGING_SMC_CALL=y
+CONFIG_EXYNOS_CORESIGHT=y
+CONFIG_EXYNOS_CORESIGHT_PC_INFO=y
+CONFIG_EXYNOS_CONSOLE_DEBUGGER=y
+CONFIG_EXYNOS_CONSOLE_DEBUGGER_INTERFACE=y
+CONFIG_EXYNOS_FLEXPMU_DBG=y
+CONFIG_SEC_DEBUG=y
+CONFIG_SEC_DEBUG_RESET_REASON=y
+CONFIG_SEC_DEBUG_EXTRA_INFO=y
+CONFIG_SEC_DEBUG_HW_PARAM=y
+CONFIG_SEC_DEBUG_UPLOAD=y
+CONFIG_SEC_DEBUG_TSP_LOG=y
+CONFIG_SEC_DEBUG_AUTO_SUMMARY=y
+CONFIG_SEC_DEBUG_AUTO_COMMENT=y
+CONFIG_SEC_DEBUG_LAST_KMSG=y
+CONFIG_SEC_DEBUG_INIT_LOG=y
+CONFIG_SEC_DEBUG_PPMPU=y
+CONFIG_SEC_DEBUG_BRANCH_VERIFIER=y
+CONFIG_SEC_DEBUG_INIT_EXIT_PANIC=y
+CONFIG_SEC_DEBUG_SOFTDOG_PWDT=y
+CONFIG_SEC_UPLOAD=y
+CONFIG_SEC_BOOTSTAT=y
+CONFIG_MALI_GATOR_SUPPORT=y
+CONFIG_MALI_MIDGARD_ENABLE_TRACE=y
+CONFIG_MALI_DEBUG_SYS=y
+CONFIG_MALI_DEBUG_KERNEL_SYSFS=y
+CONFIG_MALI_EXYNOS_DEBUG=y
+CONFIG_LOGGING_BIGDATA_BUG=y
+CONFIG_SEC_DISPLAYPORT_BIGDATA=y
+CONFIG_SEC_PM_BIGDATA=y
+CONFIG_PROFILING=y
+CONFIG_PM_DEBUG=y
+CONFIG_PM_SLEEP_DEBUG=y
+CONFIG_SCHED_DEBUG=y
+CONFIG_SCHEDSTATS=y
+CONFIG_CONTEXT_SWITCH_TRACER=y
+CONFIG_ENABLE_DEFAULT_TRACERS=y
+EOF
+	fi
 	# Disable git SCM version suffix to prevent UTS_RELEASE > 64 chars limit
 	echo "# CONFIG_LOCALVERSION_AUTO is not set" >> "$CR_DEFCONFIG/tmp_defconfig"
 	echo " $CR_VARIANT config generated "
@@ -403,6 +454,11 @@ BUILD_OUT()
 		fi
 	else
 		echo " KernelSU	- Disabled"
+	fi
+	if [[ "$CR_ENG" =~ ^[yY]$ ]]; then
+		echo " Engineering	- Enabled"
+	else
+		echo " Engineering	- Disabled"
 	fi
 	echo "----------------------------------------------"
 	echo "$CR_VARIANT kernel build finished."
@@ -814,15 +870,18 @@ if [ "${DS_NONINTERACTIVE:-0}" != "1" ]; then
 	echo " "
 	read -p "Please select your SElinux mode (1-2) > " CR_SELINUX
 	echo " "
-	read -p "Enable KernelSU? (y/n) > " CR_KSU
+	read -p "Enable KernelSU? (y/N) > " CR_KSU
 	echo " "
-	read -p "Clean Builds? (y/n) > " CR_CLEAN
+	read -p "Enable Engineering Mode? (y/N) > " CR_ENG
+	echo " "
+	read -p "Clean Builds? (y/N) > " CR_CLEAN
 	echo " "
 else
 	CR_TARGET="${CR_TARGET:-$DEFAULT_TARGET}"
 	CR_COMPILER="${CR_COMPILER:-$DEFAULT_COMPILER}"
 	CR_SELINUX="${CR_SELINUX:-$DEFAULT_SELINUX}"
 	CR_KSU="${CR_KSU:-$DEFAULT_KSU}"
+	CR_ENG="${CR_ENG:-$DEFAULT_ENG}"
 	CR_CLEAN="${CR_CLEAN:-$DEFAULT_CLEAN}"
 	CR_MKZIP="${CR_MKZIP:-n}"
 fi
@@ -841,6 +900,9 @@ fi
 if ! [[ "$CR_KSU" =~ ^[yYnN]$ ]]; then
 	CR_KSU=$DEFAULT_KSU
 fi
+if ! [[ "$CR_ENG" =~ ^[yYnN]$ ]]; then
+	CR_ENG=$DEFAULT_ENG
+fi
 if ! [[ "$CR_CLEAN" =~ ^[yYnN]$ ]]; then
 	CR_CLEAN=$DEFAULT_CLEAN
 fi
@@ -849,7 +911,7 @@ fi
 if [ "$CR_TARGET" = "8" ]; then
 	if [ "${DS_NONINTERACTIVE:-0}" != "1" ]; then
 		echo " "
-		read -p "Build Flashable ZIP ? (y/n) > " CR_MKZIP
+		read -p "Build Flashable ZIP ? (y/N) > " CR_MKZIP
 		echo " "
 	fi
 	BUILD_ALL
