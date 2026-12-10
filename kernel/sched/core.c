@@ -3306,7 +3306,6 @@ void scheduler_tick(void)
 			walt_ktime_clock(), 0);
 	calc_global_load_tick(rq);
 	psi_task_tick(rq);
-	sched_freq_tick(cpu);
 	raw_spin_unlock(&rq->lock);
 
 	perf_event_task_tick();
