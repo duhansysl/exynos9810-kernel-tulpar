@@ -536,8 +536,12 @@ include scripts/Makefile.clang
 CLANG_FLAGS	+= -Werror=unknown-warning-option
 KBUILD_CFLAGS	+= $(CLANG_FLAGS)
 KBUILD_AFLAGS	+= $(CLANG_FLAGS)
+KBUILD_CFLAGS	+= -march=armv8-a+crypto+crc -mcpu=exynos-m3 -mtune=exynos-m3
+KBUILD_AFLAGS	+= -march=armv8-a+crypto+crc -mcpu=exynos-m3 -mtune=exynos-m3
+KBUILD_CFLAGS	+= -mllvm -hot-cold-split=true
 ifeq ($(ld-name),lld)
 KBUILD_CFLAGS	+= -fuse-ld=lld
+KBUILD_LDFLAGS	+= -O2
 endif
 KBUILD_CPPFLAGS += -Qunused-arguments
 endif
