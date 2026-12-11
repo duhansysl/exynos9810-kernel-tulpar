@@ -24,17 +24,20 @@ ui_print() {
 if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
     # Cleanup
     cd /tmp
-    rm -rf floyd
+    rm -rf duhan
     unzip -o "$ZIP"
-    chmod 755 /tmp/floyd/tools/*
-    cd /tmp/floyd
+    chmod 755 /tmp/duhan/tools/*
+    cd /tmp/duhan
 
-    bb=/tmp/floyd/tools/busybox
+    bb=/tmp/duhan/tools/busybox
     boot=$($bb find /dev/block/platform -iname boot)
     is_n770=0
 
     ui_print " "
-    ui_print "fkv Installer"
+    ui_print "======================================"
+    ui_print "  fkv Installer"
+    ui_print "  DS-TULPAR-V2 Kernel by duhansysl"
+    ui_print "======================================"
     ui_print " "
 
     ui_print "Detecting device..."
@@ -81,36 +84,39 @@ if echo $device | grep -E '[GN]96[05][FN]|N770[F]'; then
         exit
     fi
 
-    ui_print "- Installing DS-ACK-V2 Kernel"
-    cd /tmp/floyd && rm -rf /tmp/floydKernel && mkdir -p /tmp/floydKernel && cd /tmp/floydKernel
-    cp /tmp/floyd/tools/magiskboot imgtool && chmod 777 imgtool
-    dd if=$boot of=/tmp/floydKernel/old-boot.img bs=4096
+    ui_print "- Installing DS-TULPAR-V2 Kernel"
+    cd /tmp/duhan && rm -rf /tmp/duhanKernel && mkdir -p /tmp/duhanKernel && cd /tmp/duhanKernel
+    cp /tmp/duhan/tools/magiskboot imgtool && chmod 777 imgtool
+    dd if=$boot of=/tmp/duhanKernel/old-boot.img bs=4096
     ./imgtool unpack old-boot.img
-    rm -rf kernel && cp /tmp/floyd/kernel kernel
+    rm -rf kernel && cp /tmp/duhan/kernel kernel
     if [ "$is_n770" = "1" ]; then
-        rm -rf dtb && cp /tmp/floyd/dtb dtb
+        rm -rf dtb && cp /tmp/duhan/dtb dtb
     else
-        rm -rf extra && cp /tmp/floyd/extra extra
+        rm -rf extra && cp /tmp/duhan/extra extra
     fi
     ./imgtool repack -n old-boot.img
-    cp new-boot.img /tmp/floyd/boot.img
-    dd if=/tmp/floyd/boot.img of=$boot bs=4096
+    cp new-boot.img /tmp/duhan/boot.img
+    dd if=/tmp/duhan/boot.img of=$boot bs=4096
     sleep 1
 
-    if [ "$is_n770" = "1" ] && [ -f /tmp/floyd/N770F-dtbo ]; then
+    if [ "$is_n770" = "1" ] && [ -f /tmp/duhan/N770F-dtbo ]; then
         dtbo=$($bb find /dev/block/platform -iname dtbo | head -n 1)
         if [ -n "$dtbo" ]; then
             ui_print "- Flashing N770F DTBO..."
-            dd if=/tmp/floyd/N770F-dtbo of=$dtbo bs=4096
+            dd if=/tmp/duhan/N770F-dtbo of=$dtbo bs=4096
         fi
     fi
 
     ui_print "- Cleaning leftovers.."
     sleep 1
-    rm -rf /tmp/floyd
+    rm -rf /tmp/duhan /tmp/duhanKernel
     ui_print " "
-    ui_print "fkv Installed"
-    ui_print "Reboot and enjoy!"
+    ui_print "======================================"
+    ui_print "  fkv Installed!"
+    ui_print "  DS-TULPAR-V2 by duhansysl"
+    ui_print "  Reboot and enjoy!"
+    ui_print "======================================"
     ui_print " "
     sync
 else

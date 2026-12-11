@@ -749,8 +749,8 @@ PACK_KERNEL_ZIP()
 	echo "----------------------------------------------"
 	echo " Packing ZIP "
 
-	CR_BASE_KERNEL=$CR_OUTZIP/floyd/G960F-kernel
-	CR_BASE_DTB=$CR_OUTZIP/floyd/G960F-dtb
+	CR_BASE_KERNEL=$CR_OUTZIP/duhan/G960F-kernel
+	CR_BASE_DTB=$CR_OUTZIP/duhan/G960F-dtb
 
 	if ! command -v bsdiff >/dev/null 2>&1; then
 		echo "bsdiff is missing and is required for ZIP Packaging."
@@ -786,21 +786,21 @@ PACK_KERNEL_ZIP()
 			echo " Kernel or DTB not found! Abort "
 			exit 1
 		fi
-		bsdiff "$CR_BASE_KERNEL" "$CR_KERNEL" "$CR_OUTZIP/floyd/$CR_VARIANT-kernel"
-		if [ ! -e "$CR_OUTZIP/floyd/$CR_VARIANT-kernel" ]; then
-			echo "ERROR: bsdiff $CR_BASE_KERNEL $CR_KERNEL $CR_OUTZIP/floyd/$CR_VARIANT-kernel Failed!"
+		bsdiff "$CR_BASE_KERNEL" "$CR_KERNEL" "$CR_OUTZIP/duhan/$CR_VARIANT-kernel"
+		if [ ! -e "$CR_OUTZIP/duhan/$CR_VARIANT-kernel" ]; then
+			echo "ERROR: bsdiff $CR_BASE_KERNEL $CR_KERNEL $CR_OUTZIP/duhan/$CR_VARIANT-kernel Failed!"
 			exit 1
 		fi
-		bsdiff "$CR_BASE_DTB" "$CR_DTB" "$CR_OUTZIP/floyd/$CR_VARIANT-dtb"
-		if [ ! -e "$CR_OUTZIP/floyd/$CR_VARIANT-dtb" ]; then
-			echo "ERROR: bsdiff $CR_BASE_DTB $CR_DTB $CR_OUTZIP/floyd/$CR_VARIANT-dtb Failed!"
+		bsdiff "$CR_BASE_DTB" "$CR_DTB" "$CR_OUTZIP/duhan/$CR_VARIANT-dtb"
+		if [ ! -e "$CR_OUTZIP/duhan/$CR_VARIANT-dtb" ]; then
+			echo "ERROR: bsdiff $CR_BASE_DTB $CR_DTB $CR_OUTZIP/duhan/$CR_VARIANT-dtb Failed!"
 			exit 1
 		fi
 	fi
 
 	if [ "$CR_TARGET" = "7" ]; then
 		if [ -e "$CR_DTBO" ]; then
-			cp "$CR_DTBO" "$CR_OUTZIP/floyd/N770F-dtbo"
+			cp "$CR_DTBO" "$CR_OUTZIP/duhan/N770F-dtbo"
 		fi
 		mkdir -p "$CR_PRODUCT"
 		rm -f "$CR_PRODUCT/$zver.zip"
