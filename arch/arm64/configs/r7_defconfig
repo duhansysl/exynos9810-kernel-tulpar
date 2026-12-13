@@ -3,7 +3,6 @@
 # r7 Defconfig (Galaxy Note 10 Lite)
 #
 #
-# CONFIG_BLK_CGROUP is not set
 CONFIG_RD_BZIP2=y
 CONFIG_RD_LZMA=y
 CONFIG_RD_XZ=y
