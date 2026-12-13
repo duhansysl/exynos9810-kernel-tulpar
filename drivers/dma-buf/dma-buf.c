@@ -170,8 +170,6 @@ static struct file_system_type dma_buf_fs_type = {
 static void dma_buf_release(struct dentry *dentry)
 {
 	struct dma_buf *dmabuf;
-	char name[DMA_BUF_NAME_LEN];
-	size_t ret = 0;
 
 	dmabuf = dentry->d_fsdata;
 

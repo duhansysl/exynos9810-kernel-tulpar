@@ -21,6 +21,10 @@
 
 static const struct file_operations fuse_direct_io_file_operations;
 
+#ifdef CONFIG_FUSE_BPF
+static void fuse_file_release_backing(struct work_struct *work);
+#endif
+
 static int fuse_send_open(struct fuse_conn *fc, u64 nodeid, struct file *file,
 			  int opcode, struct fuse_open_out *outargp)
 {
@@ -62,6 +66,9 @@ struct fuse_file *fuse_file_alloc(struct fuse_conn *fc)
 	atomic_set(&ff->count, 0);
 	RB_CLEAR_NODE(&ff->polled_node);
 	init_waitqueue_head(&ff->poll_wait);
+#ifdef CONFIG_FUSE_BPF
+	INIT_WORK(&ff->release_work, fuse_file_release_backing);
+#endif
 
 	spin_lock(&fc->lock);
 	ff->kh = ++fc->khctr;
@@ -70,8 +77,22 @@ struct fuse_file *fuse_file_alloc(struct fuse_conn *fc)
 	return ff;
 }
 
+#ifdef CONFIG_FUSE_BPF
+void fuse_file_put_backing(struct fuse_file *ff)
+{
+	struct file *backing_file = ff->backing_file;
+
+	ff->backing_file = NULL;
+	if (backing_file)
+		fput(backing_file);
+}
+#endif
+
 void fuse_file_free(struct fuse_file *ff)
 {
+#ifdef CONFIG_FUSE_BPF
+	fuse_file_put_backing(ff);
+#endif
 	fuse_request_free(ff->reserved_req);
 	kfree(ff);
 }
@@ -87,10 +108,55 @@ static void fuse_release_end(struct fuse_conn *fc, struct fuse_req *req)
 	iput(req->misc.release.inode);
 }
 
+#ifdef CONFIG_FUSE_BPF
+static void fuse_file_release_backing(struct work_struct *work)
+{
+	struct fuse_file *ff = container_of(work, struct fuse_file,
+					    release_work);
+	struct fuse_req *req = ff->reserved_req;
+	struct inode *inode = req->misc.release.inode;
+	struct fuse_inode *fi = inode ? get_fuse_inode(inode) : NULL;
+
+	if (fi && fi->backing_inode) {
+		struct fuse_err_ret result;
+
+		result = fuse_bpf_backing(inode, struct fuse_release_in,
+					  fuse_release_initialize,
+					  fuse_release_backing,
+					  fuse_release_finalize,
+					  inode, ff);
+		(void)result;
+	}
+
+	__clear_bit(FR_BACKGROUND, &req->flags);
+	if (inode)
+		iput(inode);
+	fuse_put_request(ff->fc, req);
+	fuse_file_put_backing(ff);
+	kfree(ff);
+	module_put(THIS_MODULE);
+}
+#endif
+
 static void fuse_file_put(struct fuse_file *ff, bool sync)
 {
 	if (atomic_dec_and_test(&ff->count)) {
 		struct fuse_req *req = ff->reserved_req;
+
+#ifdef CONFIG_FUSE_BPF
+		if (ff->backing_file) {
+			/*
+			 * Drop the lower open file at the final FUSE handle
+			 * reference.  Only release filtering stays deferred.
+			 */
+			fuse_file_put_backing(ff);
+			__module_get(THIS_MODULE);
+			if (WARN_ON(!queue_work(system_unbound_wq,
+						&ff->release_work)))
+				module_put(THIS_MODULE);
+			return;
+		}
+#endif
 
 		if (ff->fc->no_open) {
 			/*
@@ -218,6 +284,31 @@ int fuse_open_common(struct inode *inode, struct file *file, bool isdir)
 	if (err)
 		return err;
 
+#ifdef CONFIG_FUSE_BPF
+	{
+		struct fuse_err_ret result;
+
+		result = fuse_bpf_backing(inode, struct fuse_open_io,
+					  fuse_open_initialize,
+					  fuse_open_backing,
+					  fuse_open_finalize,
+					  inode, file, isdir);
+		if (result.ret) {
+			err = PTR_ERR(result.result);
+			if (err && file->private_data) {
+				struct fuse_file *ff = file->private_data;
+
+				file->private_data = NULL;
+				fuse_file_free(ff);
+			}
+			return err;
+		}
+	}
+	/* Mixed lower and upper-cache handles are not coherent yet. */
+	if (get_fuse_inode(inode)->backing_inode)
+		return -EOPNOTSUPP;
+#endif
+
 	if (is_wb_truncate) {
 		inode_lock(inode);
 		fuse_set_nowrite(inode);
@@ -267,7 +358,6 @@ void fuse_release_common(struct file *file, int opcode)
 	ff = file->private_data;
 	if (unlikely(!ff))
 		return;
-
 	req = ff->reserved_req;
 	fuse_prepare_release(ff, file->f_flags, opcode);
 
@@ -302,7 +392,11 @@ static int fuse_release(struct inode *inode, struct file *file)
 	struct fuse_conn *fc = get_fuse_conn(inode);
 
 	/* see fuse_vma_close() for !writeback_cache case */
+#ifdef CONFIG_FUSE_BPF
+	if (fc->writeback_cache && !fuse_file_has_backing(file))
+#else
 	if (fc->writeback_cache)
+#endif
 		write_inode_now(inode, 1);
 
 	fuse_release_common(file, FUSE_RELEASE);
@@ -314,6 +408,12 @@ static int fuse_release(struct inode *inode, struct file *file)
 void fuse_sync_release(struct fuse_file *ff, int flags)
 {
 	WARN_ON(atomic_read(&ff->count) > 1);
+#ifdef CONFIG_FUSE_BPF
+	if (ff->backing_file) {
+		fuse_file_free(ff);
+		return;
+	}
+#endif
 	fuse_prepare_release(ff, flags, FUSE_RELEASE);
 	__set_bit(FR_FORCE, &ff->reserved_req->flags);
 	__clear_bit(FR_BACKGROUND, &ff->reserved_req->flags);
@@ -410,6 +510,39 @@ static void fuse_sync_writes(struct inode *inode)
 	fuse_release_nowrite(inode);
 }
 
+#ifdef CONFIG_FUSE_BPF
+static int fuse_bpf_flush(struct file *file, fl_owner_t id)
+{
+	struct inode *inode = file_inode(file);
+	struct fuse_err_ret result;
+
+	result = fuse_bpf_backing(inode, struct fuse_flush_in,
+				  fuse_flush_initialize,
+				  fuse_flush_backing,
+				  fuse_flush_finalize,
+				  file, id);
+	if (result.ret)
+		return PTR_ERR(result.result);
+	return -EOPNOTSUPP;
+}
+
+static int fuse_bpf_fsync(struct file *file, loff_t start, loff_t end,
+			  int datasync, bool isdir)
+{
+	struct inode *inode = file_inode(file);
+	struct fuse_err_ret result;
+
+	result = fuse_bpf_backing(inode, struct fuse_fsync_in,
+				  fuse_fsync_initialize,
+				  fuse_fsync_backing,
+				  fuse_fsync_finalize,
+				  file, start, end, datasync, isdir);
+	if (result.ret)
+		return PTR_ERR(result.result);
+	return -EOPNOTSUPP;
+}
+#endif
+
 static int fuse_flush(struct file *file, fl_owner_t id)
 {
 	struct inode *inode = file_inode(file);
@@ -421,6 +554,14 @@ static int fuse_flush(struct file *file, fl_owner_t id)
 
 	if (fuse_is_bad(inode))
 		return -EIO;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file))
+		return fuse_bpf_flush(file, id);
+#endif
+
+	if (fc->no_flush)
+		return 0;
 
 	err = write_inode_now(inode, 1);
 	if (err)
@@ -469,6 +610,11 @@ int fuse_fsync_common(struct file *file, loff_t start, loff_t end,
 
 	if (fuse_is_bad(inode))
 		return -EIO;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file))
+		return fuse_bpf_fsync(file, start, end, datasync, isdir);
+#endif
 
 	inode_lock(inode);
 
@@ -781,6 +927,12 @@ static int fuse_readpage(struct file *file, struct page *page)
 	err = -EIO;
 	if (fuse_is_bad(inode))
 		goto out;
+#ifdef CONFIG_FUSE_BPF
+	err = -EOPNOTSUPP;
+	if (fuse_file_has_backing(file) ||
+	    fuse_inode_has_backing(inode))
+		goto out;
+#endif
 
 	err = fuse_do_readpage(file, page);
 	fuse_invalidate_atime(inode);
@@ -905,9 +1057,25 @@ static int fuse_readpages(struct file *file, struct address_space *mapping,
 	int err;
 	int nr_alloc = min_t(unsigned, nr_pages, FUSE_MAX_PAGES_PER_REQ);
 
+#ifdef CONFIG_FUSE_BPF
+	/*
+	 * Lower-only files have no daemon handle.  Leave the pages on the
+	 * list so 4.9 read_pages() drops their references after this
+	 * successful no-op instead of issuing an invalid FUSE_READ request.
+	 */
+	if (!get_node_id(inode))
+		return 0;
+#endif
+
 	err = -EIO;
 	if (fuse_is_bad(inode))
 		goto out;
+#ifdef CONFIG_FUSE_BPF
+	err = -EOPNOTSUPP;
+	if (fuse_file_has_backing(file) ||
+	    fuse_inode_has_backing(inode))
+		goto out;
+#endif
 
 	data.file = file;
 	data.inode = inode;
@@ -931,6 +1099,40 @@ out:
 	return err;
 }
 
+#ifdef CONFIG_FUSE_BPF
+static ssize_t fuse_bpf_file_read_iter(struct kiocb *iocb,
+				       struct iov_iter *to)
+{
+	struct inode *inode = file_inode(iocb->ki_filp);
+	struct fuse_err_ret result;
+
+	result = fuse_bpf_backing(inode, struct fuse_file_read_iter_io,
+				  fuse_file_read_iter_initialize,
+				  fuse_file_read_iter_backing,
+				  fuse_file_read_iter_finalize,
+				  iocb, to);
+	if (result.ret)
+		return PTR_ERR(result.result);
+	return -EOPNOTSUPP;
+}
+
+static ssize_t fuse_bpf_file_write_iter(struct kiocb *iocb,
+					struct iov_iter *from)
+{
+	struct inode *inode = file_inode(iocb->ki_filp);
+	struct fuse_err_ret result;
+
+	result = fuse_bpf_backing(inode, struct fuse_file_write_iter_io,
+				  fuse_file_write_iter_initialize,
+				  fuse_file_write_iter_backing,
+				  fuse_file_write_iter_finalize,
+				  iocb, from);
+	if (result.ret)
+		return PTR_ERR(result.result);
+	return -EOPNOTSUPP;
+}
+#endif
+
 static ssize_t fuse_file_read_iter(struct kiocb *iocb, struct iov_iter *to)
 {
 	struct inode *inode = iocb->ki_filp->f_mapping->host;
@@ -938,6 +1140,11 @@ static ssize_t fuse_file_read_iter(struct kiocb *iocb, struct iov_iter *to)
 
 	if (fuse_is_bad(inode))
 		return -EIO;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(iocb->ki_filp))
+		return fuse_bpf_file_read_iter(iocb, to);
+#endif
 
 	/*
 	 * In auto invalidate mode, always update attributes on read.
@@ -1194,6 +1401,11 @@ static ssize_t fuse_file_write_iter(struct kiocb *iocb, struct iov_iter *from)
 	if (fuse_is_bad(inode))
 		return -EIO;
 
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file))
+		return fuse_bpf_file_write_iter(iocb, from);
+#endif
+
 	if (get_fuse_conn(inode)->writeback_cache) {
 		/* Update size (EOF optimization) and mode (SUID clearing) */
 		err = fuse_update_attributes(mapping->host, NULL, file, NULL);
@@ -1443,6 +1655,11 @@ static ssize_t __fuse_direct_read(struct fuse_io_priv *io,
 static ssize_t fuse_direct_read_iter(struct kiocb *iocb, struct iov_iter *to)
 {
 	struct fuse_io_priv io = FUSE_IO_PRIV_SYNC(iocb->ki_filp);
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(iocb->ki_filp))
+		return fuse_bpf_file_read_iter(iocb, to);
+#endif
 	return __fuse_direct_read(&io, to, &iocb->ki_pos);
 }
 
@@ -1455,6 +1672,11 @@ static ssize_t fuse_direct_write_iter(struct kiocb *iocb, struct iov_iter *from)
 
 	if (fuse_is_bad(inode))
 		return -EIO;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file))
+		return fuse_bpf_file_write_iter(iocb, from);
+#endif
 
 	/* Don't allow parallel writes to the same file */
 	inode_lock(inode);
@@ -1631,6 +1853,11 @@ int fuse_write_inode(struct inode *inode, struct writeback_control *wbc)
 	struct fuse_file *ff;
 	int err;
 
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_inode_has_backing(inode))
+		return 0;
+#endif
+
 	ff = __fuse_write_file_get(fc, fi);
 	err = fuse_flush_times(inode, ff);
 	if (ff)
@@ -1704,6 +1931,15 @@ err:
 static int fuse_writepage(struct page *page, struct writeback_control *wbc)
 {
 	int err;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_inode_has_backing(page->mapping->host)) {
+		mapping_set_error(page->mapping, -EOPNOTSUPP);
+		redirty_page_for_writepage(wbc, page);
+		unlock_page(page);
+		return -EOPNOTSUPP;
+	}
+#endif
 
 	if (fuse_page_is_writeback(page->mapping->host, page->index)) {
 		/*
@@ -1928,6 +2164,13 @@ static int fuse_writepages(struct address_space *mapping,
 	err = -EIO;
 	if (fuse_is_bad(inode))
 		goto out;
+#ifdef CONFIG_FUSE_BPF
+	err = -EOPNOTSUPP;
+	if (fuse_inode_has_backing(inode)) {
+		mapping_set_error(mapping, err);
+		goto out;
+	}
+#endif
 
 	data.inode = inode;
 	data.req = NULL;
@@ -1968,6 +2211,12 @@ static int fuse_write_begin(struct file *file, struct address_space *mapping,
 	struct page *page;
 	loff_t fsize;
 	int err = -ENOMEM;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file) ||
+	    fuse_inode_has_backing(mapping->host))
+		return -EOPNOTSUPP;
+#endif
 
 	WARN_ON(!fc->writeback_cache);
 
@@ -2010,6 +2259,16 @@ static int fuse_write_end(struct file *file, struct address_space *mapping,
 {
 	struct inode *inode = page->mapping->host;
 
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file) ||
+	    fuse_inode_has_backing(mapping->host)) {
+		mapping_set_error(mapping, -EOPNOTSUPP);
+		unlock_page(page);
+		put_page(page);
+		return -EOPNOTSUPP;
+	}
+#endif
+
 	/* Haven't copied anything?  Skip zeroing, size extending, dirtying. */
 	if (!copied)
 		goto unlock;
@@ -2035,6 +2294,13 @@ unlock:
 static int fuse_launder_page(struct page *page)
 {
 	int err = 0;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_inode_has_backing(page->mapping->host)) {
+		mapping_set_error(page->mapping, -EOPNOTSUPP);
+		return -EOPNOTSUPP;
+	}
+#endif
 	if (clear_page_dirty_for_io(page)) {
 		struct inode *inode = page->mapping->host;
 		err = fuse_writepage_locked(page);
@@ -2093,6 +2359,11 @@ static const struct vm_operations_struct fuse_file_vm_ops = {
 
 static int fuse_file_mmap(struct file *file, struct vm_area_struct *vma)
 {
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file))
+		return fuse_backing_mmap(file, vma);
+#endif
+
 	if ((vma->vm_flags & VM_SHARED) && (vma->vm_flags & VM_MAYWRITE))
 		fuse_link_write_file(file);
 
@@ -2103,6 +2374,11 @@ static int fuse_file_mmap(struct file *file, struct vm_area_struct *vma)
 
 static int fuse_direct_mmap(struct file *file, struct vm_area_struct *vma)
 {
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file))
+		return fuse_backing_mmap(file, vma);
+#endif
+
 	/* Can't provide the coherency needed for MAP_SHARED */
 	if (vma->vm_flags & VM_MAYSHARE)
 		return -ENODEV;
@@ -2210,11 +2486,114 @@ static int fuse_setlk(struct file *file, struct file_lock *fl, int flock)
 	return err;
 }
 
+#ifdef CONFIG_FUSE_BPF
+static int fuse_backing_file_target(struct file *file,
+				    struct file **backing_out)
+{
+	struct fuse_file *ff = file->private_data;
+	struct inode *inode = file_inode(file);
+	struct fuse_inode *fi = get_fuse_inode(inode);
+	struct file *backing_file;
+	struct inode *backing_inode;
+
+	if (!ff || !ff->backing_file || !fi->backing_inode ||
+	    !fi->backing_mnt)
+		return -EBADF;
+	backing_file = ff->backing_file;
+	backing_inode = file_inode(backing_file);
+	if (!backing_inode || backing_inode != fi->backing_inode ||
+	    backing_file->f_path.mnt != fi->backing_mnt ||
+	    ((backing_inode->i_mode ^ inode->i_mode) & S_IFMT))
+		return -ESTALE;
+	if (backing_inode == inode || backing_inode->i_sb == inode->i_sb)
+		return -ELOOP;
+	if (!backing_file->f_op)
+		return -EBADF;
+	*backing_out = backing_file;
+	return 0;
+}
+
+static long fuse_backing_file_ioctl(struct file *file,
+				    unsigned int command,
+				    unsigned long arg,
+				    unsigned int flags)
+{
+	struct file *backing_file;
+	long ret;
+
+	if (flags & FUSE_IOCTL_COMPAT)
+		return -ENOTTY;
+
+	ret = fuse_backing_file_target(file, &backing_file);
+	if (ret)
+		return ret;
+	if (!backing_file->f_op->unlocked_ioctl)
+		return -ENOTTY;
+
+	ret = backing_file->f_op->unlocked_ioctl(backing_file, command, arg);
+	return ret == -ENOIOCTLCMD ? -ENOTTY : ret;
+}
+
+static void fuse_copy_lock_result(struct file_lock *upper,
+				  const struct file_lock *lower)
+{
+	upper->fl_type = lower->fl_type;
+	if (lower->fl_type == F_UNLCK)
+		return;
+	upper->fl_start = lower->fl_start;
+	upper->fl_end = lower->fl_end;
+	upper->fl_pid = lower->fl_pid;
+}
+
+static int fuse_backing_file_lock(struct file *file, int cmd,
+				  struct file_lock *fl)
+{
+	struct file *backing_file;
+	struct file_lock lower;
+	int ret;
+
+	ret = fuse_backing_file_target(file, &backing_file);
+	if (ret)
+		return ret;
+	if (!fl || fl->fl_file != file || !(fl->fl_flags & FL_POSIX) ||
+	    (fl->fl_flags & FL_FLOCK) || fl->fl_ops || fl->fl_lmops)
+		return -EOPNOTSUPP;
+	if (backing_file->f_op->lock)
+		return -EOPNOTSUPP;
+	if (cmd == F_CANCELLK)
+		return 0;
+	if (cmd != F_GETLK && cmd != F_SETLK && cmd != F_SETLKW)
+		return -EINVAL;
+	if ((cmd == F_SETLKW) != !!(fl->fl_flags & FL_SLEEP))
+		return -EINVAL;
+
+	locks_init_lock(&lower);
+	locks_copy_lock(&lower, fl);
+	lower.fl_file = backing_file;
+	if (lower.fl_flags & FL_OFDLCK)
+		lower.fl_owner = backing_file;
+
+	if (cmd == F_GETLK) {
+		posix_test_lock(backing_file, &lower);
+		fuse_copy_lock_result(fl, &lower);
+		ret = 0;
+	} else {
+		ret = locks_lock_file_wait(backing_file, &lower);
+	}
+	return ret;
+}
+#endif
+
 static int fuse_file_lock(struct file *file, int cmd, struct file_lock *fl)
 {
 	struct inode *inode = file_inode(file);
 	struct fuse_conn *fc = get_fuse_conn(inode);
 	int err;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file))
+		return fuse_backing_file_lock(file, cmd, fl);
+#endif
 
 	if (cmd == F_CANCELLK) {
 		err = 0;
@@ -2233,11 +2612,46 @@ static int fuse_file_lock(struct file *file, int cmd, struct file_lock *fl)
 	return err;
 }
 
+#ifdef CONFIG_FUSE_BPF
+static int fuse_backing_file_flock(struct file *file, int cmd,
+				   struct file_lock *fl)
+{
+	struct file *backing_file;
+	struct file_lock lower;
+	int ret;
+
+	ret = fuse_backing_file_target(file, &backing_file);
+	if (ret)
+		return ret;
+	if (!fl || fl->fl_file != file || !(fl->fl_flags & FL_FLOCK) ||
+	    (fl->fl_flags & FL_POSIX) || fl->fl_ops || fl->fl_lmops)
+		return -EOPNOTSUPP;
+	if (cmd != F_SETLK && cmd != F_SETLKW)
+		return -EINVAL;
+	if ((cmd == F_SETLKW) != !!(fl->fl_flags & FL_SLEEP))
+		return -EINVAL;
+	if (backing_file->f_op->flock)
+		return -EOPNOTSUPP;
+
+	locks_init_lock(&lower);
+	locks_copy_lock(&lower, fl);
+	lower.fl_file = backing_file;
+	lower.fl_owner = backing_file;
+	ret = locks_lock_file_wait(backing_file, &lower);
+	return ret;
+}
+#endif
+
 static int fuse_file_flock(struct file *file, int cmd, struct file_lock *fl)
 {
 	struct inode *inode = file_inode(file);
 	struct fuse_conn *fc = get_fuse_conn(inode);
 	int err;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file))
+		return fuse_backing_file_flock(file, cmd, fl);
+#endif
 
 	if (fc->no_flock) {
 		err = locks_lock_file_wait(file, fl);
@@ -2260,6 +2674,11 @@ static sector_t fuse_bmap(struct address_space *mapping, sector_t block)
 	struct fuse_bmap_in inarg;
 	struct fuse_bmap_out outarg;
 	int err;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_inode_has_backing(inode))
+		return 0;
+#endif
 
 	if (!inode->i_sb->s_bdev || fc->no_bmap)
 		return 0;
@@ -2326,10 +2745,33 @@ fallback:
 		return err;
 }
 
+#ifdef CONFIG_FUSE_BPF
+static loff_t fuse_bpf_file_llseek(struct file *file, loff_t offset,
+				   int whence)
+{
+	struct inode *inode = file_inode(file);
+	struct fuse_err_ret result;
+
+	result = fuse_bpf_backing(inode, struct fuse_lseek_io,
+				  fuse_lseek_initialize,
+				  fuse_lseek_backing,
+				  fuse_lseek_finalize,
+				  file, offset, whence);
+	if (result.ret)
+		return PTR_ERR(result.result);
+	return -EOPNOTSUPP;
+}
+#endif
+
 static loff_t fuse_file_llseek(struct file *file, loff_t offset, int whence)
 {
 	loff_t retval;
 	struct inode *inode = file_inode(file);
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file))
+		return fuse_bpf_file_llseek(file, offset, whence);
+#endif
 
 	switch (whence) {
 	case SEEK_SET:
@@ -2705,6 +3147,11 @@ long fuse_ioctl_common(struct file *file, unsigned int cmd,
 	if (fuse_is_bad(inode))
 		return -EIO;
 
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file))
+		return fuse_backing_file_ioctl(file, cmd, arg, flags);
+#endif
+
 	return fuse_do_ioctl(file, cmd, arg, flags);
 }
 
@@ -2779,6 +3226,16 @@ unsigned fuse_file_poll(struct file *file, poll_table *wait)
 	struct fuse_poll_out outarg;
 	FUSE_ARGS(args);
 	int err;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file)) {
+		struct file *backing_file = ff->backing_file;
+
+		return backing_file->f_op->poll ?
+			backing_file->f_op->poll(backing_file, wait) :
+			DEFAULT_POLLMASK;
+	}
+#endif
 
 	if (fc->no_poll)
 		return DEFAULT_POLLMASK;
@@ -2873,6 +3330,12 @@ fuse_direct_IO(struct kiocb *iocb, struct iov_iter *iter)
 	loff_t offset = iocb->ki_pos;
 	struct fuse_io_priv *io;
 
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file) ||
+	    fuse_inode_has_backing(file_inode(file)))
+		return -EOPNOTSUPP;
+#endif
+
 	pos = offset;
 	inode = file->f_mapping->host;
 	i_size = i_size_read(inode);
@@ -2956,6 +3419,24 @@ fuse_direct_IO(struct kiocb *iocb, struct iov_iter *iter)
 	return ret;
 }
 
+#ifdef CONFIG_FUSE_BPF
+static long fuse_bpf_file_fallocate(struct file *file, int mode,
+				    loff_t offset, loff_t length)
+{
+	struct inode *inode = file_inode(file);
+	struct fuse_err_ret result;
+
+	result = fuse_bpf_backing(inode, struct fuse_fallocate_in,
+				  fuse_file_fallocate_initialize,
+				  fuse_file_fallocate_backing,
+				  fuse_file_fallocate_finalize,
+				  file, mode, offset, length);
+	if (result.ret)
+		return PTR_ERR(result.result);
+	return -EOPNOTSUPP;
+}
+#endif
+
 static long fuse_file_fallocate(struct file *file, int mode, loff_t offset,
 				loff_t length)
 {
@@ -2976,6 +3457,11 @@ static long fuse_file_fallocate(struct file *file, int mode, loff_t offset,
 
 	if (mode & ~(FALLOC_FL_KEEP_SIZE | FALLOC_FL_PUNCH_HOLE))
 		return -EOPNOTSUPP;
+
+#ifdef CONFIG_FUSE_BPF
+	if (fuse_file_has_backing(file))
+		return fuse_bpf_file_fallocate(file, mode, offset, length);
+#endif
 
 	if (fc->no_fallocate)
 		return -EOPNOTSUPP;
@@ -3039,6 +3525,60 @@ out:
 	return err;
 }
 
+#ifdef CONFIG_FUSE_BPF
+static ssize_t fuse_bpf_copy_file_range(struct file *file_in,
+					loff_t pos_in,
+					struct file *file_out,
+					loff_t pos_out, size_t len,
+					unsigned int flags)
+{
+	struct inode *inode = file_inode(file_in);
+	struct fuse_err_ret result;
+	ssize_t ret;
+
+	result = fuse_bpf_backing(inode, struct fuse_copy_file_range_io,
+				  fuse_copy_file_range_initialize,
+				  fuse_copy_file_range_backing,
+				  fuse_copy_file_range_finalize,
+				  file_in, pos_in, file_out, pos_out,
+				  len, flags);
+	if (!result.ret)
+		return -EXDEV;
+	ret = PTR_ERR(result.result);
+	/* Never bypass COPY_FILE_RANGE policy through the splice fallback. */
+	return ret == -EOPNOTSUPP ? -EXDEV : ret;
+}
+
+static ssize_t fuse_file_copy_file_range(struct file *file_in,
+					 loff_t pos_in,
+					 struct file *file_out,
+					 loff_t pos_out, size_t len,
+					 unsigned int flags)
+{
+	struct inode *inode_in = file_inode(file_in);
+	struct inode *inode_out = file_inode(file_out);
+	bool inode_in_backing;
+	bool inode_out_backing;
+	bool file_in_backing;
+	bool file_out_backing;
+
+	if (inode_in->i_sb != inode_out->i_sb)
+		return -EXDEV;
+	inode_in_backing = fuse_inode_has_backing(inode_in);
+	inode_out_backing = fuse_inode_has_backing(inode_out);
+	file_in_backing = fuse_file_has_backing(file_in);
+	file_out_backing = fuse_file_has_backing(file_out);
+	if (!inode_in_backing && !inode_out_backing &&
+	    !file_in_backing && !file_out_backing)
+		return -EOPNOTSUPP;
+	if (!inode_in_backing || !inode_out_backing ||
+	    !file_in_backing || !file_out_backing)
+		return -EXDEV;
+	return fuse_bpf_copy_file_range(file_in, pos_in, file_out,
+					pos_out, len, flags);
+}
+#endif
+
 static const struct file_operations fuse_file_operations = {
 	.llseek		= fuse_file_llseek,
 	.read_iter	= fuse_file_read_iter,
@@ -3055,6 +3595,9 @@ static const struct file_operations fuse_file_operations = {
 	.compat_ioctl	= fuse_file_compat_ioctl,
 	.poll		= fuse_file_poll,
 	.fallocate	= fuse_file_fallocate,
+#ifdef CONFIG_FUSE_BPF
+	.copy_file_range = fuse_file_copy_file_range,
+#endif
 };
 
 static const struct file_operations fuse_direct_io_file_operations = {
@@ -3072,6 +3615,9 @@ static const struct file_operations fuse_direct_io_file_operations = {
 	.compat_ioctl	= fuse_file_compat_ioctl,
 	.poll		= fuse_file_poll,
 	.fallocate	= fuse_file_fallocate,
+#ifdef CONFIG_FUSE_BPF
+	.copy_file_range = fuse_file_copy_file_range,
+#endif
 	/* no splice_read */
 };
 

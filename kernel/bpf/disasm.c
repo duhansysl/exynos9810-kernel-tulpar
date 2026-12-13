@@ -18,6 +18,10 @@
 #define __BPF_FUNC_STR_FN(x) [BPF_FUNC_ ## x] = __stringify(bpf_ ## x)
 static const char * const func_id_str[] = {
 	__BPF_FUNC_MAPPER(__BPF_FUNC_STR_FN)
+	[BPF_FUNC_timer_init] = "bpf_timer_init",
+	[BPF_FUNC_timer_set_callback] = "bpf_timer_set_callback",
+	[BPF_FUNC_timer_start] = "bpf_timer_start",
+	[BPF_FUNC_timer_cancel] = "bpf_timer_cancel",
 	[BPF_FUNC_get_func_ip] = "bpf_get_func_ip",
 	[BPF_FUNC_get_attach_cookie] = "bpf_get_attach_cookie",
 	[BPF_FUNC_task_pt_regs] = "bpf_task_pt_regs",
@@ -30,16 +34,23 @@ static const char *__func_get_name(const struct bpf_insn_cbs *cbs,
 {
 	BUILD_BUG_ON(ARRAY_SIZE(func_id_str) != __BPF_FUNC_MAX_ID);
 
-	if (insn->src_reg != BPF_PSEUDO_CALL &&
+	if (!insn->src_reg &&
 	    insn->imm >= 0 && insn->imm < __BPF_FUNC_MAX_ID &&
 	    func_id_str[insn->imm])
 		return func_id_str[insn->imm];
 
-	if (cbs && cbs->cb_call)
-		return cbs->cb_call(cbs->private_data, insn);
+	if (cbs && cbs->cb_call) {
+		const char *res;
+
+		res = cbs->cb_call(cbs->private_data, insn);
+		if (res)
+			return res;
+	}
 
 	if (insn->src_reg == BPF_PSEUDO_CALL)
 		snprintf(buff, len, "%+d", insn->imm);
+	else if (insn->src_reg == BPF_PSEUDO_KFUNC_CALL)
+		snprintf(buff, len, "kernel-function");
 
 	return buff;
 }

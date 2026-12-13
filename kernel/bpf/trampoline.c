@@ -2,6 +2,7 @@
 /* Copyright (c) 2019 Facebook */
 #include <linux/hash.h>
 #include <linux/bpf.h>
+#include <linux/btf.h>
 #include <linux/filter.h>
 
 /* dummy _ops. The verifier will operate on target program's ops. */
@@ -20,7 +21,21 @@ static struct hlist_head trampoline_table[TRAMPOLINE_TABLE_SIZE];
 /* Serializes access to trampoline_table. */
 static DEFINE_MUTEX(trampoline_mutex);
 
-struct bpf_trampoline *bpf_trampoline_lookup(u64 key)
+void *bpf_jit_alloc_exec_page(void)
+{
+	void *image;
+
+	image = bpf_jit_alloc_exec(PAGE_SIZE);
+	if (!image)
+		return NULL;
+
+	set_vm_flush_reset_perms(image);
+	/* Keep the image writable instead of flipping it for every update. */
+	set_memory_x((unsigned long)image, 1);
+	return image;
+}
+
+static struct bpf_trampoline *bpf_trampoline_lookup(u64 key)
 {
 	struct bpf_trampoline *tr = NULL;
 	struct hlist_head *head;
@@ -41,7 +56,7 @@ struct bpf_trampoline *bpf_trampoline_lookup(u64 key)
 		goto out;
 
 	/* The caller was checked for privilege before reaching this point. */
-	image = bpf_jit_alloc_exec(PAGE_SIZE);
+	image = bpf_jit_alloc_exec_page();
 	if (!image) {
 		kfree(tr);
 		tr = NULL;
@@ -56,9 +71,6 @@ struct bpf_trampoline *bpf_trampoline_lookup(u64 key)
 	for (i = 0; i < BPF_TRAMP_MAX; i++)
 		INIT_HLIST_HEAD(&tr->progs_hlist[i]);
 
-	set_vm_flush_reset_perms(image);
-	/* Keep the image writable instead of flipping it for every update. */
-	set_memory_x((unsigned long)image, 1);
 	tr->image = image;
 out:
 	mutex_unlock(&trampoline_mutex);
@@ -79,13 +91,14 @@ static int bpf_trampoline_update(struct bpf_trampoline *tr)
 	struct bpf_prog *progs_to_run[BPF_MAX_TRAMP_PROGS];
 	int fentry_cnt = tr->progs_cnt[BPF_TRAMP_FENTRY];
 	int fexit_cnt = tr->progs_cnt[BPF_TRAMP_FEXIT];
-	struct bpf_prog **progs, **fentry, **fexit;
+	int mod_ret_cnt = tr->progs_cnt[BPF_TRAMP_MODIFY_RETURN];
+	struct bpf_prog **progs, **fentry, **mod_ret, **fexit;
 	u32 flags = BPF_TRAMP_F_RESTORE_REGS;
 	struct bpf_prog_aux *aux;
 	bool ip_arg = false;
 	int err;
 
-	if (fentry_cnt + fexit_cnt == 0) {
+	if (fentry_cnt + mod_ret_cnt + fexit_cnt == 0) {
 		err = bpf_arch_text_poke(tr->func.addr, BPF_MOD_CALL,
 					 old_image, NULL);
 		tr->selector = 0;
@@ -99,6 +112,14 @@ static int bpf_trampoline_update(struct bpf_trampoline *tr)
 		*progs++ = aux->prog;
 	}
 
+	mod_ret = progs;
+	hlist_for_each_entry(aux,
+			     &tr->progs_hlist[BPF_TRAMP_MODIFY_RETURN],
+			     tramp_hlist) {
+		ip_arg |= aux->prog->call_get_func_ip;
+		*progs++ = aux->prog;
+	}
+
 	fexit = progs;
 	hlist_for_each_entry(aux, &tr->progs_hlist[BPF_TRAMP_FEXIT],
 			     tramp_hlist) {
@@ -106,13 +127,21 @@ static int bpf_trampoline_update(struct bpf_trampoline *tr)
 		*progs++ = aux->prog;
 	}
 
-	if (fexit_cnt)
+	if (fexit_cnt || mod_ret_cnt)
 		flags = BPF_TRAMP_F_CALL_ORIG | BPF_TRAMP_F_SKIP_FRAME;
 	if (ip_arg)
 		flags |= BPF_TRAMP_F_IP_ARG;
 
-	err = arch_prepare_bpf_trampoline(new_image, &tr->func.model, flags,
+	/* A task may have been preempted while executing the other half of the
+	 * trampoline page. Wait before overwriting that code.
+	 */
+	synchronize_rcu_tasks();
+
+	err = arch_prepare_bpf_trampoline(new_image,
+					  new_image + PAGE_SIZE / 2,
+					  &tr->func.model, flags,
 					  fentry, fentry_cnt,
+					  mod_ret, mod_ret_cnt,
 					  fexit, fexit_cnt,
 					  tr->func.addr);
 	if (err)
@@ -133,27 +162,32 @@ out:
 }
 
 static enum bpf_tramp_prog_type
-bpf_attach_type_to_tramp(enum bpf_attach_type type)
+bpf_attach_type_to_tramp(struct bpf_prog *prog)
 {
-	switch (type) {
+	switch (prog->expected_attach_type) {
 	case BPF_TRACE_FENTRY:
 		return BPF_TRAMP_FENTRY;
+	case BPF_MODIFY_RETURN:
+		return BPF_TRAMP_MODIFY_RETURN;
 	case BPF_TRACE_FEXIT:
 		return BPF_TRAMP_FEXIT;
+	case BPF_LSM_MAC:
+		if (!prog->aux->attach_func_proto->type)
+			return BPF_TRAMP_FEXIT;
+		return BPF_TRAMP_MODIFY_RETURN;
 	default:
 		return BPF_TRAMP_REPLACE;
 	}
 }
 
-int bpf_trampoline_link_prog(struct bpf_prog *prog)
+int bpf_trampoline_link_prog(struct bpf_prog *prog,
+			     struct bpf_trampoline *tr)
 {
 	enum bpf_tramp_prog_type kind;
-	struct bpf_trampoline *tr;
 	int err = 0;
 	int cnt;
 
-	tr = prog->aux->trampoline;
-	kind = bpf_attach_type_to_tramp(prog->expected_attach_type);
+	kind = bpf_attach_type_to_tramp(prog);
 	mutex_lock(&tr->mutex);
 	if (tr->extension_prog) {
 		/* cannot attach fentry/fexit if extension prog is attached.
@@ -163,7 +197,8 @@ int bpf_trampoline_link_prog(struct bpf_prog *prog)
 		goto out;
 	}
 	cnt = tr->progs_cnt[BPF_TRAMP_FENTRY] +
-	      tr->progs_cnt[BPF_TRAMP_FEXIT];
+	      tr->progs_cnt[BPF_TRAMP_FEXIT] +
+	      tr->progs_cnt[BPF_TRAMP_MODIFY_RETURN];
 	if (kind == BPF_TRAMP_REPLACE) {
 		/* Cannot attach extension if fentry/fexit are in use. */
 		if (cnt) {
@@ -190,7 +225,7 @@ int bpf_trampoline_link_prog(struct bpf_prog *prog)
 	tr->progs_cnt[kind]++;
 	err = bpf_trampoline_update(tr);
 	if (err) {
-		hlist_del(&prog->aux->tramp_hlist);
+		hlist_del_init(&prog->aux->tramp_hlist);
 		tr->progs_cnt[kind]--;
 	}
 out:
@@ -199,14 +234,13 @@ out:
 }
 
 /* Detaching a program from a successfully installed trampoline must not fail. */
-int bpf_trampoline_unlink_prog(struct bpf_prog *prog)
+int bpf_trampoline_unlink_prog(struct bpf_prog *prog,
+			       struct bpf_trampoline *tr)
 {
 	enum bpf_tramp_prog_type kind;
-	struct bpf_trampoline *tr;
 	int err;
 
-	tr = prog->aux->trampoline;
-	kind = bpf_attach_type_to_tramp(prog->expected_attach_type);
+	kind = bpf_attach_type_to_tramp(prog);
 	mutex_lock(&tr->mutex);
 	if (kind == BPF_TRAMP_REPLACE) {
 		WARN_ON_ONCE(!tr->extension_prog);
@@ -215,12 +249,33 @@ int bpf_trampoline_unlink_prog(struct bpf_prog *prog)
 		tr->extension_prog = NULL;
 		goto out;
 	}
-	hlist_del(&prog->aux->tramp_hlist);
+	hlist_del_init(&prog->aux->tramp_hlist);
 	tr->progs_cnt[kind]--;
 	err = bpf_trampoline_update(tr);
 out:
 	mutex_unlock(&tr->mutex);
 	return err;
+}
+
+
+struct bpf_trampoline *bpf_trampoline_get(
+	u64 key, struct bpf_attach_target_info *tgt_info)
+{
+	struct bpf_trampoline *tr;
+
+	tr = bpf_trampoline_lookup(key);
+	if (!tr)
+		return NULL;
+
+	mutex_lock(&tr->mutex);
+	if (tr->func.addr)
+		goto out;
+
+	memcpy(&tr->func.model, &tgt_info->fmodel, sizeof(tgt_info->fmodel));
+	tr->func.addr = (void *)tgt_info->tgt_addr;
+out:
+	mutex_unlock(&tr->mutex);
+	return tr;
 }
 
 void bpf_trampoline_put(struct bpf_trampoline *tr)
@@ -236,7 +291,12 @@ void bpf_trampoline_put(struct bpf_trampoline *tr)
 		goto out;
 	if (WARN_ON_ONCE(!hlist_empty(&tr->progs_hlist[BPF_TRAMP_FEXIT])))
 		goto out;
+	if (WARN_ON_ONCE(!hlist_empty(
+			&tr->progs_hlist[BPF_TRAMP_MODIFY_RETURN])))
+		goto out;
 
+	/* Wait for tasks to leave the trampoline before freeing its image. */
+	synchronize_rcu_tasks();
 	bpf_jit_free_exec(tr->image);
 	hlist_del(&tr->hlist);
 	kfree(tr);
@@ -274,8 +334,10 @@ void notrace __bpf_prog_exit(struct bpf_prog *prog, u64 start)
 }
 
 int __weak
-arch_prepare_bpf_trampoline(void *image, struct btf_func_model *m, u32 flags,
+arch_prepare_bpf_trampoline(void *image, void *image_end,
+			    const struct btf_func_model *m, u32 flags,
 			    struct bpf_prog **fentry_progs, int fentry_cnt,
+			    struct bpf_prog **mod_ret_progs, int mod_ret_cnt,
 			    struct bpf_prog **fexit_progs, int fexit_cnt,
 			    void *orig_call)
 {

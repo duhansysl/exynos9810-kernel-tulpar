@@ -222,7 +222,7 @@ long __strncpy_from_unsafe(char *dst, const void *unsafe_addr, long count)
  * sets the last byte of @dst buffer to NUL and returns @count.
  */
 long strncpy_from_user_nofault(char *dst, const void __user *unsafe_addr,
-			      long count)
+			       long count)
 {
 	mm_segment_t old_fs = get_fs();
 	long ret;

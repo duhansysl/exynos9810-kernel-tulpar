@@ -55,6 +55,7 @@
  */
 #include <linux/bpf.h>
 #include <linux/filter.h>
+#include <linux/if_vlan.h>
 #include <trace/events/xdp.h>
 
 #define DEV_CREATE_FLAG_MASK \
@@ -72,7 +73,7 @@ struct bpf_dtab_netdev {
 
 struct bpf_dtab {
 	struct bpf_map map;
-	struct bpf_dtab_netdev **netdev_map;
+	struct bpf_dtab_netdev __rcu **netdev_map;
 	unsigned long __percpu *flush_needed;
 	struct list_head list;
 
@@ -143,12 +144,16 @@ static struct bpf_map *dev_map_alloc(union bpf_attr *attr)
 	cost += dev_map_bitmap_size(attr) * num_possible_cpus();
 
 	if (attr->map_type == BPF_MAP_TYPE_DEVMAP_HASH) {
-		dtab->n_buckets = roundup_pow_of_two(dtab->map.max_entries);
-
-		if (!dtab->n_buckets) { /* Overflow check */
+		/* hash table size must be power of 2; roundup_pow_of_two() can
+		 * overflow into UB on 32-bit arches, so check that first
+		 */
+		if (dtab->map.max_entries > 1UL << 31) {
 			err = -EINVAL;
 			goto free_dtab;
 		}
+
+		dtab->n_buckets = roundup_pow_of_two(dtab->map.max_entries);
+
 		cost += (u64) sizeof(struct hlist_head) * dtab->n_buckets;
 	}
 
@@ -218,6 +223,7 @@ static void dev_map_free(struct bpf_map *map)
 	list_del_rcu(&dtab->list);
 	spin_unlock(&dev_map_lock);
 
+	bpf_clear_redirect_map(map);
 	synchronize_rcu();
 
 	/* Make sure prior __dev_map_entry_free() have completed. */
@@ -257,7 +263,7 @@ static void dev_map_free(struct bpf_map *map)
 		for (i = 0; i < dtab->map.max_entries; i++) {
 			struct bpf_dtab_netdev *dev;
 
-			dev = dtab->netdev_map[i];
+			dev = rcu_dereference_raw(dtab->netdev_map[i]);
 			if (!dev)
 				continue;
 
@@ -377,8 +383,11 @@ void __dev_map_flush(struct bpf_map *map)
 	u32 bit;
 
 	for_each_set_bit(bit, bitmap, map->max_entries) {
-		struct bpf_dtab_netdev *dev = READ_ONCE(dtab->netdev_map[bit]);
+		struct bpf_dtab_netdev *dev;
 		struct net_device *netdev;
+
+		dev = rcu_dereference_check(dtab->netdev_map[bit],
+					    rcu_read_lock_bh_held());
 
 		/* This is possible if the dev entry is removed by user space
 		 * between xdp redirect and flush op.
@@ -393,9 +402,9 @@ void __dev_map_flush(struct bpf_map *map)
 	}
 }
 
-/* rcu_read_lock (from syscall and BPF contexts) ensures that if a delete and/or
- * update happens in parallel here a dev_put wont happen until after reading the
- * ifindex.
+/* Elements are kept alive by RCU; either by rcu_read_lock() (from syscall) or
+ * by local_bh_disable() (from XDP calls inside NAPI). The
+ * rcu_read_lock_bh_held() below makes lockdep accept both.
  */
 struct net_device  *__dev_map_lookup_elem(struct bpf_map *map, u32 key)
 {
@@ -405,7 +414,8 @@ struct net_device  *__dev_map_lookup_elem(struct bpf_map *map, u32 key)
 	if (key >= map->max_entries)
 		return NULL;
 
-	dev = READ_ONCE(dtab->netdev_map[key]);
+	dev = rcu_dereference_check(dtab->netdev_map[key],
+				    rcu_read_lock_bh_held());
 	return dev ? dev->dev : NULL;
 }
 
@@ -418,7 +428,8 @@ static void *dev_map_lookup_elem(struct bpf_map *map, void *key)
 	if (index >= map->max_entries)
 		return NULL;
 
-	dev = READ_ONCE(dtab->netdev_map[index]);
+	dev = rcu_dereference_check(dtab->netdev_map[index],
+				    rcu_read_lock_bh_held());
 	return dev ? &dev->val : NULL;
 }
 
@@ -479,7 +490,8 @@ static int dev_map_delete_elem(struct bpf_map *map, void *key)
 	 * the driver tear down ensures all soft irqs are complete before
 	 * removing the net device in the case of dev_put equals zero.
 	 */
-	old_dev = xchg(&dtab->netdev_map[k], NULL);
+	old_dev = (struct bpf_dtab_netdev __force *)
+		xchg(&dtab->netdev_map[k], NULL);
 	if (old_dev)
 		call_rcu(&old_dev->rcu, __dev_map_entry_free);
 	return 0;
@@ -505,13 +517,6 @@ static int dev_map_hash_delete_elem(struct bpf_map *map, void *key)
 	spin_unlock_irqrestore(&dtab->index_lock, flags);
 
 	return ret;
-}
-
-bool dev_map_can_have_prog(struct bpf_map *map)
-{
-	return (map->map_type == BPF_MAP_TYPE_DEVMAP ||
-		map->map_type == BPF_MAP_TYPE_DEVMAP_HASH) &&
-	       map->value_size != offsetofend(struct bpf_devmap_val, ifindex);
 }
 
 static struct bpf_dtab_netdev *__dev_map_alloc_node(struct net *net,
@@ -588,7 +593,8 @@ static int dev_map_update_elem(struct bpf_map *map, void *key, void *value,
 	 * Remembering the driver side flush operation will happen before the
 	 * net device is removed.
 	 */
-	old_dev = xchg(&dtab->netdev_map[i], dev);
+	old_dev = (struct bpf_dtab_netdev __force *)
+		xchg(&dtab->netdev_map[i], RCU_INITIALIZER(dev));
 	if (old_dev)
 		call_rcu(&old_dev->rcu, __dev_map_entry_free);
 
@@ -604,21 +610,24 @@ static int __dev_map_hash_update_elem(struct net *net, struct bpf_map *map,
 	struct bpf_devmap_val val = { };
 	u32 idx = *(u32 *)key;
 	unsigned long flags;
+	int err = -EEXIST;
 
 	memcpy(&val, value, map->value_size);
 
 	if (unlikely(map_flags > BPF_EXIST || !val.ifindex))
 		return -EINVAL;
 
+	spin_lock_irqsave(&dtab->index_lock, flags);
+
 	old_dev = __dev_map_hash_lookup_elem_dtab(map, idx);
 	if (old_dev && (map_flags & BPF_NOEXIST))
-		return -EEXIST;
+		goto out_err;
 
 	dev = __dev_map_alloc_node(net, dtab, &val, idx);
-	if (IS_ERR(dev))
-		return PTR_ERR(dev);
-
-	spin_lock_irqsave(&dtab->index_lock, flags);
+	if (IS_ERR(dev)) {
+		err = PTR_ERR(dev);
+		goto out_err;
+	}
 
 	if (old_dev) {
 		hlist_del_rcu(&old_dev->index_hlist);
@@ -639,6 +648,10 @@ static int __dev_map_hash_update_elem(struct net *net, struct bpf_map *map,
 		call_rcu(&old_dev->rcu, __dev_map_entry_free);
 
 	return 0;
+
+out_err:
+	spin_unlock_irqrestore(&dtab->index_lock, flags);
+	return err;
 }
 
 static int dev_map_hash_update_elem(struct bpf_map *map, void *key, void *value,
@@ -680,23 +693,10 @@ static bool dev_map_run_prog(struct bpf_dtab_netdev *dst,
 	return false;
 }
 
-int dev_map_enqueue(struct bpf_map *map, u32 key, struct xdp_buff *xdp,
-		    struct net_device *dev_rx)
+static int dev_map_xmit(struct bpf_dtab_netdev *dst, struct bpf_map *map,
+			u32 key, struct xdp_buff *xdp)
 {
-	struct bpf_dtab_netdev *dst;
 	int err;
-
-	if (map->map_type == BPF_MAP_TYPE_DEVMAP) {
-		struct bpf_dtab *dtab = container_of(map, struct bpf_dtab, map);
-
-		if (key >= map->max_entries)
-			return -ENOENT;
-		dst = READ_ONCE(dtab->netdev_map[key]);
-	} else {
-		dst = __dev_map_hash_lookup_elem_dtab(map, key);
-	}
-	if (!dst)
-		return -ENOENT;
 
 	if (!dev_map_run_prog(dst, xdp))
 		return 0;
@@ -714,6 +714,287 @@ int dev_map_enqueue(struct bpf_map *map, u32 key, struct xdp_buff *xdp,
 	} else {
 		__dev_map_insert_ctx(map, key);
 	}
+	return 0;
+}
+
+int dev_map_enqueue(struct bpf_map *map, u32 key, struct xdp_buff *xdp,
+		    struct net_device *dev_rx)
+{
+	struct bpf_dtab_netdev *dst;
+
+	if (map->map_type == BPF_MAP_TYPE_DEVMAP) {
+		struct bpf_dtab *dtab = container_of(map, struct bpf_dtab, map);
+
+		if (key >= map->max_entries)
+			return -ENOENT;
+		dst = rcu_dereference_check(dtab->netdev_map[key],
+					    rcu_read_lock_bh_held());
+	} else {
+		dst = __dev_map_hash_lookup_elem_dtab(map, key);
+	}
+	if (!dst)
+		return -ENOENT;
+
+	return dev_map_xmit(dst, map, key, xdp);
+}
+
+static bool dev_map_is_excluded(struct net_device *ingress,
+				struct net_device *dst,
+				bool exclude_ingress)
+{
+	struct net_device *upper;
+	struct list_head *iter;
+
+	if (!exclude_ingress)
+		return false;
+	if (ingress == dst)
+		return true;
+
+	netdev_for_each_upper_dev_rcu(ingress, upper, iter)
+		if (upper == dst)
+			return true;
+
+	return false;
+}
+
+static bool dev_map_valid_native(struct bpf_dtab_netdev *dst,
+				 struct net_device *ingress,
+				 bool exclude_ingress)
+{
+	return dst && dst->dev->netdev_ops->ndo_xdp_xmit &&
+	       !dev_map_is_excluded(ingress, dst->dev, exclude_ingress);
+}
+
+static int dev_map_clone_xdp(const struct xdp_buff *xdp,
+			     struct xdp_buff *clone)
+{
+	unsigned long data_off, data_end_off, data_meta_off;
+	void *hard_start;
+
+	data_off = xdp->data - xdp->data_hard_start;
+	data_end_off = xdp->data_end - xdp->data_hard_start;
+	data_meta_off = xdp->data_meta - xdp->data_hard_start;
+
+	hard_start = netdev_alloc_frag(data_end_off);
+	if (!hard_start)
+		return -ENOMEM;
+
+	memcpy(hard_start, xdp->data_hard_start, data_end_off);
+	*clone = *xdp;
+	clone->data_hard_start = hard_start;
+	clone->data = hard_start + data_off;
+	clone->data_end = hard_start + data_end_off;
+	clone->data_meta = hard_start + data_meta_off;
+	clone->frame_sz = data_end_off;
+
+	return 0;
+}
+
+static int dev_map_enqueue_clone(struct bpf_dtab_netdev *dst,
+				 struct bpf_map *map, u32 key,
+				 struct xdp_buff *xdp)
+{
+	struct xdp_buff clone;
+	int err;
+
+	err = dev_map_clone_xdp(xdp, &clone);
+	if (err)
+		return err;
+
+	err = dev_map_xmit(dst, map, key, &clone);
+	if (err)
+		__free_page_frag(clone.data_hard_start);
+
+	return err;
+}
+
+int dev_map_enqueue_multi(struct xdp_buff *xdp, struct net_device *dev_rx,
+			  struct bpf_map *map, bool exclude_ingress)
+{
+	struct bpf_dtab *dtab = container_of(map, struct bpf_dtab, map);
+	struct bpf_dtab_netdev *dst, *last_dst = NULL;
+	struct hlist_head *head;
+	u32 last_key = 0;
+	unsigned int i;
+	int err;
+
+	if (map->map_type == BPF_MAP_TYPE_DEVMAP) {
+		for (i = 0; i < map->max_entries; i++) {
+			dst = rcu_dereference_check(dtab->netdev_map[i],
+						    rcu_read_lock_bh_held());
+			if (!dev_map_valid_native(dst, dev_rx,
+						  exclude_ingress))
+				continue;
+
+			if (last_dst) {
+				err = dev_map_enqueue_clone(last_dst, map,
+							    last_key, xdp);
+				if (err)
+					return err;
+			}
+
+			last_dst = dst;
+			last_key = i;
+		}
+	} else {
+		for (i = 0; i < dtab->n_buckets; i++) {
+			head = dev_map_index_hash(dtab, i);
+			hlist_for_each_entry_rcu(dst, head, index_hlist) {
+				if (!dev_map_valid_native(dst, dev_rx,
+							  exclude_ingress))
+					continue;
+
+				if (last_dst) {
+					err = dev_map_enqueue_clone(
+						last_dst, map, last_key, xdp);
+					if (err)
+						return err;
+				}
+
+				last_dst = dst;
+				last_key = dst->bit;
+			}
+		}
+	}
+
+	if (last_dst)
+		return dev_map_xmit(last_dst, map, last_key, xdp);
+
+	__free_page_frag(xdp->data_hard_start);
+	return 0;
+}
+
+static int dev_map_generic_redirect_one(struct bpf_dtab_netdev *dst,
+					struct sk_buff *skb,
+					struct bpf_prog *xdp_prog)
+{
+	struct xdp_txq_info txq = { .dev = dst->dev };
+	struct xdp_buff xdp = { .txq = &txq };
+	unsigned int len;
+	u32 act;
+
+	if (unlikely(!(dst->dev->flags & IFF_UP)))
+		return -ENETDOWN;
+
+	len = dst->dev->mtu + dst->dev->hard_header_len + VLAN_HLEN;
+	if (skb->len > len)
+		return -EMSGSIZE;
+
+	if (dst->xdp_prog) {
+		__skb_pull(skb, skb->mac_len);
+		act = bpf_prog_run_generic_xdp(skb, &xdp, dst->xdp_prog);
+		switch (act) {
+		case XDP_PASS:
+			__skb_push(skb, skb->mac_len);
+			break;
+		default:
+			bpf_warn_invalid_xdp_action(act);
+			/* fall through */
+		case XDP_ABORTED:
+			trace_xdp_exception(dst->dev, dst->xdp_prog, act);
+			/* fall through */
+		case XDP_DROP:
+			kfree_skb(skb);
+			return 0;
+		}
+	}
+
+	skb->dev = dst->dev;
+	generic_xdp_tx(skb, xdp_prog);
+	return 0;
+}
+
+int dev_map_generic_redirect(struct bpf_map *map, u32 key,
+			     struct sk_buff *skb,
+			     struct bpf_prog *xdp_prog)
+{
+	struct bpf_dtab_netdev *dst;
+
+	if (map->map_type == BPF_MAP_TYPE_DEVMAP) {
+		struct bpf_dtab *dtab = container_of(map, struct bpf_dtab, map);
+
+		if (key >= map->max_entries)
+			return -ENOENT;
+		dst = rcu_dereference_check(dtab->netdev_map[key],
+					    rcu_read_lock_bh_held());
+	} else {
+		dst = __dev_map_hash_lookup_elem_dtab(map, key);
+	}
+
+	if (!dst)
+		return -ENOENT;
+
+	return dev_map_generic_redirect_one(dst, skb, xdp_prog);
+}
+
+static int dev_map_redirect_clone(struct bpf_dtab_netdev *dst,
+				  struct sk_buff *skb,
+				  struct bpf_prog *xdp_prog)
+{
+	struct sk_buff *clone;
+	int err;
+
+	clone = skb_clone(skb, GFP_ATOMIC);
+	if (!clone)
+		return -ENOMEM;
+
+	err = dev_map_generic_redirect_one(dst, clone, xdp_prog);
+	if (err)
+		consume_skb(clone);
+
+	return err;
+}
+
+int dev_map_redirect_multi(struct net_device *dev, struct sk_buff *skb,
+			   struct bpf_prog *xdp_prog, struct bpf_map *map,
+			   bool exclude_ingress)
+{
+	struct bpf_dtab *dtab = container_of(map, struct bpf_dtab, map);
+	struct bpf_dtab_netdev *dst, *last_dst = NULL;
+	struct hlist_head *head;
+	unsigned int i;
+	int err;
+
+	if (map->map_type == BPF_MAP_TYPE_DEVMAP) {
+		for (i = 0; i < map->max_entries; i++) {
+			dst = rcu_dereference_check(dtab->netdev_map[i],
+						    rcu_read_lock_bh_held());
+			if (!dst ||
+			    dev_map_is_excluded(dev, dst->dev,
+						exclude_ingress))
+				continue;
+
+			if (last_dst) {
+				err = dev_map_redirect_clone(last_dst, skb,
+							     xdp_prog);
+				if (err)
+					return err;
+			}
+			last_dst = dst;
+		}
+	} else {
+		for (i = 0; i < dtab->n_buckets; i++) {
+			head = dev_map_index_hash(dtab, i);
+			hlist_for_each_entry_rcu(dst, head, index_hlist) {
+				if (dev_map_is_excluded(dev, dst->dev,
+							exclude_ingress))
+					continue;
+
+				if (last_dst) {
+					err = dev_map_redirect_clone(
+						last_dst, skb, xdp_prog);
+					if (err)
+						return err;
+				}
+				last_dst = dst;
+			}
+		}
+	}
+
+	if (last_dst)
+		return dev_map_generic_redirect_one(last_dst, skb, xdp_prog);
+
+	consume_skb(skb);
 	return 0;
 }
 
@@ -788,10 +1069,12 @@ static int dev_map_notification(struct notifier_block *notifier,
 			for (i = 0; i < dtab->map.max_entries; i++) {
 				struct bpf_dtab_netdev *dev, *odev;
 
-				dev = READ_ONCE(dtab->netdev_map[i]);
+				dev = rcu_dereference(dtab->netdev_map[i]);
 				if (!dev || netdev != dev->dev)
 					continue;
-				odev = cmpxchg(&dtab->netdev_map[i], dev, NULL);
+				odev = (struct bpf_dtab_netdev __force *)
+					cmpxchg(&dtab->netdev_map[i],
+						RCU_INITIALIZER(dev), NULL);
 				if (dev == odev)
 					call_rcu(&dev->rcu,
 						 __dev_map_entry_free);

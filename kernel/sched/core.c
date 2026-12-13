@@ -9241,3 +9241,14 @@ const int rtprio_to_weight[51] = {
  /* 90 */      150318,   135286,   121757,   109581,    98623,
  /* 100 for Fair class */				88761,
 };
+
+void threadgroup_change_begin(struct task_struct *tsk)
+{
+	might_sleep();
+	cgroup_threadgroup_change_begin(tsk);
+}
+
+void threadgroup_change_end(struct task_struct *tsk)
+{
+	cgroup_threadgroup_change_end(tsk);
+}

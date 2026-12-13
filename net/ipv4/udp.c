@@ -519,6 +519,10 @@ static struct sock *udp4_lib_lookup2(struct net *net,
 			}
 			result = reuseport_result ? : sk;
 			badness = score;
+			if (reuseport_result && !IS_ERR(reuseport_result))
+				badness = compute_score(reuseport_result, net, saddr,
+							sport, daddr, hnum, dif, sdif,
+							exact_dif);
 		} else if (score == badness && reuseport) {
 			matches++;
 			if (reciprocal_scale(hash, matches) == 0)
@@ -639,6 +643,10 @@ begin:
 			}
 			result = reuseport_result ? : sk;
 			badness = score;
+			if (reuseport_result && !IS_ERR(reuseport_result))
+				badness = compute_score(reuseport_result, net, saddr,
+							sport, daddr, hnum, dif, sdif,
+							exact_dif);
 		} else if (score == badness && reuseport) {
 			matches++;
 			if (reciprocal_scale(hash, matches) == 0)
@@ -1973,6 +1981,7 @@ int __udp4_lib_rcv(struct sk_buff *skb, struct udp_table *udptable,
 	struct rtable *rt = skb_rtable(skb);
 	__be32 saddr, daddr;
 	struct net *net = dev_net(skb->dev);
+	bool refcounted;
 
 	/*
 	 *  Validate the packet.
@@ -1998,7 +2007,7 @@ int __udp4_lib_rcv(struct sk_buff *skb, struct udp_table *udptable,
 	if (udp4_csum_init(skb, uh, proto))
 		goto csum_error;
 
-	sk = skb_steal_sock(skb);
+	sk = skb_steal_sock(skb, &refcounted);
 	if (sk) {
 		struct dst_entry *dst = skb_dst(skb);
 		int ret;
@@ -2062,7 +2071,8 @@ int __udp4_lib_rcv(struct sk_buff *skb, struct udp_table *udptable,
 		}
 		// SEC_PRODUCT_FEATURE_KNOX_SUPPORT_NPA }
 		ret = udp_unicast_rcv_skb(sk, skb, uh);
-		sock_put(sk);
+		if (refcounted)
+			sock_put(sk);
 		return ret;
 	}
 
