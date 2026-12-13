@@ -59,7 +59,11 @@ static const char *handler[]= {
 	"Error"
 };
 
+#ifdef CONFIG_SEC_DEBUG
+int show_unhandled_signals = 1;
+#else
 int show_unhandled_signals = 0;
+#endif
 
 /*
  * Dump out the contents of some kernel memory nicely...
