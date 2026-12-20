@@ -65,6 +65,15 @@ config SECURITY_SELINUX_DEVELOP
 	  can interactively toggle the kernel between enforcing mode and
 	  permissive mode (if permitted by the policy) via /selinux/enforce.
 
+config ALWAYS_PERMISSIVE
+	bool "Force SELinux to always stay permissive"
+	depends on SECURITY_SELINUX_DEVELOP
+	default n
+	help
+	  Forces SELinux to remain in permissive mode even if userspace
+	  (such as Android init) attempts to write 1 to /sys/fs/selinux/enforce.
+	  If unsure, say N.
+
 config SECURITY_SELINUX_AVC_STATS
 	bool "NSA SELinux AVC Statistics"
 	depends on SECURITY_SELINUX
