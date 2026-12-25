@@ -1974,6 +1974,7 @@ else
 EXTRA_CFLAGS += -I$(src)/include/ -I$(src)/
 endif
 EXTRA_CFLAGS += $(call cc-option, -Wunused-but-set-variable)
+EXTRA_CFLAGS += $(call cc-disable-warning, unused-but-set-global)
 EXTRA_CFLAGS += $(call cc-option, -Wmaybe-uninitialized)
 KBUILD_CFLAGS += -I$(LINUXDIR)/include -I$(CURDIR)
 
