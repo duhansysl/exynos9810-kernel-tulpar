@@ -1777,7 +1777,12 @@ static int exynos_usbdrd_phy_probe(struct platform_device *pdev)
 
 	ret = of_property_read_u32(dev->of_node, "reverse_con_dir", &phy_drd->reverse_phy_port);
 	if (ret < 0) {
+#ifdef CONFIG_MACH_EXYNOS9810_R7
 		phy_drd->reverse_phy_port = 0;
+#else
+		/* S9/S9+/Note9 dts do not have reverse_con_dir, but need it */
+		phy_drd->reverse_phy_port = 1;
+#endif
 	}
 
 	ret = exynos_usbdrd_get_phyinfo(phy_drd);

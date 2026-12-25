@@ -2955,7 +2955,12 @@ static void displayport_aux_sel(struct displayport_device *displayport)
 {
 	if (gpio_is_valid(displayport->gpio_usb_dir) &&
 			gpio_is_valid(displayport->gpio_sw_sel)) {
+#ifdef CONFIG_MACH_EXYNOS9810_R7
 		displayport->dp_sw_sel = !gpio_get_value(displayport->gpio_usb_dir);
+#else
+		/* S9/S9+/Note9: use the pin as it is (N770F needs it inverted) */
+		displayport->dp_sw_sel = gpio_get_value(displayport->gpio_usb_dir);
+#endif
 		gpio_direction_output(displayport->gpio_sw_sel, !(displayport->dp_sw_sel));
 		displayport_info("Get direction from ccic %d\n", displayport->dp_sw_sel);
 #ifdef CONFIG_SEC_DISPLAYPORT_BIGDATA
@@ -2963,7 +2968,11 @@ static void displayport_aux_sel(struct displayport_device *displayport)
 #endif
 	} else if (gpio_is_valid(displayport->gpio_usb_dir)) {
 		/* for old H/W - AUX switch is controlled by CCIC */
+#ifdef CONFIG_MACH_EXYNOS9810_R7
 		displayport->dp_sw_sel = !gpio_get_value(displayport->gpio_usb_dir);
+#else
+		displayport->dp_sw_sel = gpio_get_value(displayport->gpio_usb_dir);
+#endif
 		displayport_info("Get Direction From CCIC %d\n", !displayport->dp_sw_sel);
 #ifdef CONFIG_SEC_DISPLAYPORT_BIGDATA
 		secdp_bigdata_save_item(BD_ORIENTATION,	displayport->dp_sw_sel ? "CC2" : "CC1");
@@ -3218,6 +3227,10 @@ static int usb_typec_displayport_notification(struct notifier_block *nb,
 	if (usb_typec_info.dest != CCIC_NOTIFY_DEV_DP)
 		return 0;
 
+	/* checked in hpd_changed and link training, also without the event queue */
+	if (usb_typec_info.id == CCIC_NOTIFY_ID_DP_CONNECT)
+		displayport->ccic_cable_state = usb_typec_info.sub1;
+
 #if defined(CONFIG_USE_DISPLAYPORT_CCIC_EVENT_QUEUE)
 	{
 		struct ccic_event *cc_data;
@@ -3225,9 +3238,6 @@ static int usb_typec_displayport_notification(struct notifier_block *nb,
 		displayport_dbg("CCIC action(%ld) dump(0x%x, 0x%x, 0x%x, 0x%x, 0x%x, 0x%x)\n",
 			action, usb_typec_info.src, usb_typec_info.dest, usb_typec_info.id,
 			usb_typec_info.sub1, usb_typec_info.sub2, usb_typec_info.sub3);
-
-		if (usb_typec_info.id == CCIC_NOTIFY_ID_DP_CONNECT)
-			displayport->ccic_cable_state = usb_typec_info.sub1;
 
 		cc_data = kzalloc(sizeof(struct ccic_event), GFP_KERNEL);
 		if (!cc_data) {
