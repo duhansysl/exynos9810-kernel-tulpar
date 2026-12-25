@@ -107,7 +107,7 @@ BUILD_COMPILER()
 
 # Auto download and setup compilers
 # For manually adding compiler, add it under
-# ../compiler/clang-custom and select option 8
+# ../compiler/clang-custom and select option 9
 
 if [ "$CR_COMPILER" = "1" ]; then
 	CR_CLANG_URL=https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/llvm-r416183/clang-r416183.tar.gz
@@ -126,21 +126,25 @@ if [ "$CR_COMPILER" = "4" ]; then
 	CR_CLANG=$CR_TC/clang-20.0.0-r547379
 fi
 if [ "$CR_COMPILER" = "5" ]; then
+	CR_CLANG_URL=https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/mirror-goog-main-llvm-toolchain-source/clang-r639965.tar.gz
+	CR_CLANG=$CR_TC/clang-24.0.1-r639965
+fi
+if [ "$CR_COMPILER" = "6" ]; then
 	CR_CLANG_URL=https://github.com/Neutron-Toolchains/clang-build-catalogue/releases/download/05012024/neutron-clang-05012024.tar.zst
 	CR_CLANG=$CR_TC/neutron-clang-18.0.0
 fi
-if [ "$CR_COMPILER" = "6" ]; then
+if [ "$CR_COMPILER" = "7" ]; then
 	CR_CLANG_URL=https://github.com/Neutron-Toolchains/clang-build-catalogue/releases/download/10032024/neutron-clang-10032024.tar.zst
 	CR_CLANG=$CR_TC/neutron-clang-19.0.0
 fi
-if [ "$CR_COMPILER" = "7" ]; then
+if [ "$CR_COMPILER" = "8" ]; then
 	CR_CLANG=$CR_TC/neutron-clang-20.0.0
 fi
-if [ "$CR_COMPILER" = "8" ]; then
+if [ "$CR_COMPILER" = "9" ]; then
 	CR_CLANG=$CR_TC/clang-custom
 fi
 
-if [ "$CR_COMPILER" != "8" ]; then
+if [ "$CR_COMPILER" != "9" ]; then
 	if [ ! -d "$CR_CLANG/bin" ] || [ ! -d "$CR_CLANG/lib" ]; then
 		echo " "
 		echo " $CR_CLANG compiler is missing"
@@ -162,13 +166,17 @@ if [ "$CR_COMPILER" != "8" ]; then
 					rm -rf "$CR_CLANG"
 					mkdir "$CR_CLANG"
 				fi
-				wget -qO- "$URL" | tar --use-compress-program=unzstd -xv -C "$CR_CLANG"
+				if [[ "$URL" == *.tar.zst ]]; then
+					wget -qO- "$URL" | tar --use-compress-program=unzstd -xv -C "$CR_CLANG"
+				else
+					curl -fSL "$URL" | tar -xz -C "$CR_CLANG"
+				fi
 				if [ $? -ne 0 ]; then
 					echo "Download failed or was incomplete"
 					echo "Setup Compiler and try again"
 					exit 1
 				fi
-				if [ "$CR_COMPILER" = "5" ] || [ "$CR_COMPILER" = "6" ]; then
+				if [ "$CR_COMPILER" = "6" ] || [ "$CR_COMPILER" = "7" ]; then
 					cd "$CR_CLANG"
 					bash <(curl -s "https://raw.githubusercontent.com/Neutron-Toolchains/antman/main/antman") --patch=glibc
 					cd "$CR_DIR"
@@ -853,12 +861,13 @@ if [ "${DS_NONINTERACTIVE:-0}" != "1" ]; then
 	echo "2) Google Clang 14 (LLVM +LTO)"
 	echo "3) Google Clang 18 (LLVM +LTO PGO Bolt MLGO Polly)"
 	echo "4) Google Clang 20 (LLVM +LTO PGO Bolt MLGO Polly)"
-	echo "5) Neutron Clang 18 (^)"
-	echo "6) Neutron Clang 19 (^)"
-	echo "7) Neutron Clang 20 (BETA)"
-	echo "8) Other (compiler/clang-custom)"
+	echo "5) Google Clang 24 (LLVM +LTO PGO Bolt MLGO Polly)"
+	echo "6) Neutron Clang 18 (^)"
+	echo "7) Neutron Clang 19 (^)"
+	echo "8) Neutron Clang 20 (BETA)"
+	echo "9) Other (compiler/clang-custom)"
 	echo " "
-	read -p "Please select your compiler (1-8) > " CR_COMPILER
+	read -p "Please select your compiler (1-9) > " CR_COMPILER
 	echo " "
 
 	if [ "$CR_TARGET" = "9" ]; then
@@ -891,7 +900,7 @@ if ! [[ "$CR_TARGET" =~ ^[0-9]$ ]]; then
 	CR_TARGET=$DEFAULT_TARGET
 	echo " No target selected, defaulting to crownlte"
 fi
-if ! [[ "$CR_COMPILER" =~ ^[1-8]$ ]]; then
+if ! [[ "$CR_COMPILER" =~ ^[1-9]$ ]]; then
 	CR_COMPILER=$DEFAULT_COMPILER
 fi
 if ! [[ "$CR_SELINUX" =~ ^[1-2]$ ]]; then
