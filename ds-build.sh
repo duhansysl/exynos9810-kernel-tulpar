@@ -719,6 +719,7 @@ BUILD_GITHUB_RELEASE()
 	CR_CLEAN="n"
 
 	echo "=== [0/4] Initial Workspace Cleanup ==="
+	make ARCH=arm64 clean && make ARCH=arm64 mrproper
 	rm -rf "$CR_DTB" "$CR_DTBO" "$CR_KERNEL"
 	rm -rf "$CR_DTS"/.*.tmp "$CR_DTS"/.*.cmd "$CR_DTS"/*.dtb
 	rm -rf "$CR_DTS_SAMSUNG"/.*.tmp "$CR_DTS_SAMSUNG"/.*.cmd "$CR_DTS_SAMSUNG"/*.dtbo
